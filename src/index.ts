@@ -16,6 +16,7 @@ config();
 
 // Initialize Express
 const app = express();
+app.set('query parser', 'extended');
 
 // Security headers
 app.use(helmet());
@@ -49,9 +50,25 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Data sanitization
+app.use((req, _res, next) => {
+   req.body ??= {};
+   // Express 5 exposes query as a getter; sanitization and tour aliases need a shared object.
+   Object.defineProperty(req, 'query', {
+      value: req.query,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+   });
+   next();
+});
 app.use(mongoSanitize());
 
 // Static files
+app.use(
+   '/img/tours',
+   helmet.crossOriginResourcePolicy({ policy: 'cross-origin' }),
+   express.static('publict/tours'),
+);
 app.use(express.static(`${__dirname}/assets`));
 
 // Connect to database
@@ -64,7 +81,7 @@ db.connect().catch((err) => {
 app.use('/api/v1', appRouter);
 
 // Handle unknown routes
-app.all('*', (req: Request, res: Response, next: NextFunction) => {
+app.use((req: Request, res: Response, next: NextFunction) => {
    logger.error(`Can't find ${req.originalUrl} on this server`);
    next(new AppError(`Can't find ${req.originalUrl} on this server`, 404));
 });

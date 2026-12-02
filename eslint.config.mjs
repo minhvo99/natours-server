@@ -5,6 +5,7 @@ import eslintPluginPrettier from 'eslint-plugin-prettier';
 
 /** @type {import('eslint').Linter.Config[]} */
 export default [
+   { ignores: ['**/node_modules/**', '**/dist/**'] },
    { files: ['**/*.{js,mjs,cjs,ts}'] },
    { languageOptions: { globals: globals.browser } },
    pluginJs.configs.recommended,
@@ -41,6 +42,10 @@ export default [
             },
          ],
       },
-      ignores: ['**/node_modules/', '**/dist/'],
+   },
+   {
+      files: ['tests/**/*.cjs'],
+      languageOptions: { globals: globals.node },
+      rules: { '@typescript-eslint/no-require-imports': 'off' },
    },
 ];

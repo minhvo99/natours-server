@@ -6,7 +6,10 @@
 
 ## Nodejs version
 
-node v18.20.4 (npm v10.7.0)
+Node.js v22.19.0 (the version in `.nvmrc`). Run `nvm use` before installing dependencies.
+
+Unit tests use Vitest: `npm test`.
+Booking integration tests: `TEST_MONGODB_URI=<test-replica-set-uri> npm run test:integration`.
 
 ## ENV EXAMPLE
 
@@ -149,7 +152,13 @@ Query parameters:
 -  `name=The Snow Adventurer` - Filter by name
 -  `sort=price,ratingsAverage` - Sort results
 -  `fields=name,price` - Select specific fields
--  `page=2&limit=4` - Pagination
+-  `page=2&limit=4` - Pagination (`page` must be a positive integer; `limit` must be 1–100)
+
+Tour responses return `imageCover` and `images` as paths such as
+`/img/tours/banner-01.jpg`, relative to the API server origin. They are served
+from `publict/tours`; image bytes are no longer embedded as base64 in JSON.
+Database records continue to store filenames. Existing filenames must point to
+files in that directory; missing files return 404.
 
 ### Get Tour by ID
 
@@ -208,6 +217,10 @@ Request body:
 }
 ```
 
+Prices must be finite and non-negative. Duration must be finite and positive;
+`maxGroupSize` must be a positive integer. A non-null `priceDiscount` must be
+finite, non-negative and strictly below `price`.
+
 ### Update Tour
 
 **PATCH** `/tour/:id`
@@ -217,6 +230,22 @@ Supports multipart/form-data for image uploads:
 
 -  `imageCover` - Single cover image
 -  `images` - Multiple tour images (max 3)
+
+Each file is limited to 5 MiB; oversized files return 413. Invalid image data
+returns 400. Cover and gallery images can be uploaded independently. Generated
+JPEG files are saved to `publict/tours`, which is created if needed.
+Failed updates remove only the new files from that request; existing images are
+preserved. Public image responses allow embedding from a different origin.
+Uploads require a writable, persistent filesystem. For containers, mount this
+directory on a persistent volume; read-only/serverless deployments need external
+image storage before enabling uploads.
+
+JSON PATCH requests also work without files. Changes validate the complete tour,
+including its stored price/discount pair. Concurrent changes return 409; reload
+the tour before retrying. `_id`, `__v`, `createdAt`, `slug` and unknown fields
+cannot be patched. Renaming a tour refreshes its slug. A zero rating average is accepted only when
+`ratingsQuantity` is zero, including existing tours whose last review was removed.
+Admin and lead-guide can update or delete hidden tours; public reads hide them.
 
 Request body example:
 
@@ -330,37 +359,93 @@ _Requires authentication (guest - own reviews only)_
 ### Get All Bookings
 
 **GET** `/bookings`
-_Requires authentication (admin, lead-guide)_
+_Requires authentication. Customers see only their own bookings; admin and lead-guide see all._
+
+Supports the standard filter, sort, fields and pagination parameters. `page` must be a
+positive integer; `limit` must be between 1 and 100.
 
 ### Get Booking by ID
 
 **GET** `/bookings/:id`
-_Requires authentication (admin, lead-guide)_
+_Requires authentication. Customers can read only their own bookings._
 
 ### Create Booking
 
 **POST** `/bookings`
-_Requires authentication (admin, lead-guide)_
+_Requires authentication._
 
-Request body:
+Customer request body (one booking reserves one seat):
 
 ```json
 {
    "tour": "tour-id",
-   "user": "user-id",
-   "price": 497
+   "startDate": "2035-06-19T09:00:00.000Z"
 }
 ```
+
+The date must exactly match a future entry in the tour's `startDates`. Admin and
+lead-guide must also provide `user` to book for an existing active customer.
+For other users the owner comes from their access token.
+
+The server takes the tour's `priceDiscount` when present, otherwise `price`.
+`price`, `paid`, `createdAt` and other fields cannot be supplied. New bookings
+are unpaid. Unpaid bookings also reserve a seat until staff delete them; there
+is no automatic expiry or online payment integration.
+
+Each departure is limited to the tour's `maxGroupSize`. Full departures return
+409. Reservations use a MongoDB transaction and a write on the tour to serialize
+concurrent requests, so **MongoDB must be a replica set or a sharded cluster**
+(MongoDB Atlas supports transactions). Standalone MongoDB is not supported for
+creating bookings. No non-transactional fallback is used.
 
 ### Update Booking
 
 **PATCH** `/bookings/:id`
 _Requires authentication (admin, lead-guide)_
 
+Only payment confirmation can be changed:
+
+```json
+{ "paid": true }
+```
+
+The updated document is returned in `data.booking`. To change the customer or
+departure, staff must delete the old reservation and create a new one; creation
+checks price and available seats again.
+
 ### Delete Booking
 
 **DELETE** `/bookings/:id`
 _Requires authentication (admin, lead-guide)_
+
+Deleting a booking releases its seat. This does not issue a payment refund.
+
+### Existing booking data
+
+Before accepting more bookings for a tour, assign an actual departure date to
+each of its old bookings where `startDate` is missing or null. The API returns
+409 while such bookings exist, because their reserved seats cannot be allocated
+to a departure safely. Back up the data and make these assignments directly in
+MongoDB after checking the real reservation; do not guess a date or delete paid
+bookings to bypass the check.
+
+Existing `paid` values, prices and creation dates are not rewritten. Review old
+records against payment/reservation records; incorrect historical creation dates
+cannot be recovered from the old default alone.
+
+### Booking tests
+
+```sh
+npm test
+TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' npm run test:integration
+```
+
+`npm test` runs the unit and HTTP tests. `npm run test:integration` runs the
+booking tests against MongoDB. Without `TEST_MONGODB_URI`, integration tests are skipped. With it, tests
+use a new, uniquely named `natours_booking_test_*` database and drop only that
+database afterward. Use a test replica set. Tests cover customer access, server
+pricing, staff operations, validation, legacy data, and concurrent last-seat
+reservations. No extra test dependency is required.
 
 ## Example Requests
 
@@ -406,7 +491,7 @@ Authorization: Bearer <your-jwt-token>
 -  **admin**: Full access to all resources
 -  **lead-guide**: Can manage tours and bookings
 -  **guide**: Can view tours and monthly plans
--  **guest**: Can create reviews and view content
+-  **guest**: Can create reviews, book tours, and read their own bookings
 
 ## Error Responses
 

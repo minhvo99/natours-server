@@ -10,17 +10,13 @@ import {
 
 const bookingRoute = express.Router();
 
-// bookingRoute.get('/checkout-session/:id', authorization, getCheckoutSession);
-bookingRoute
-   .route('/')
-   .get(authorization, restrictTo('admin', 'lead-guide'), getAllBookings)
-   .post(authorization, restrictTo('admin', 'lead-guide'), createBooking);
+bookingRoute.use(authorization);
+bookingRoute.route('/').get(getAllBookings).post(createBooking);
 
-// user booking routes
 bookingRoute
    .route('/:id')
-   .get(authorization, restrictTo('admin', 'lead-guide'), getBooking)
-   .patch(authorization, restrictTo('admin', 'lead-guide'), updateBooking)
-   .delete(authorization, restrictTo('admin', 'lead-guide'), deleteBooking);
+   .get(getBooking)
+   .patch(restrictTo('admin', 'lead-guide'), updateBooking)
+   .delete(restrictTo('admin', 'lead-guide'), deleteBooking);
 
 export default bookingRoute;

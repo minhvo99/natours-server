@@ -1,4 +1,5 @@
 import { Request } from 'express';
+import AppError from './appError';
 
 export default class APIFeature {
    query: any;
@@ -51,9 +52,22 @@ export default class APIFeature {
    }
 
    paginate() {
-      const page = (this.queryString.page as any) * 1 || 1;
-      const limit = (this.queryString.limit as any) * 1 || 100;
+      const page = Number(this.queryString.page ?? 1);
+      const limit = Number(this.queryString.limit ?? 100);
       const skip = (page - 1) * limit;
+      if (
+         !Number.isSafeInteger(page) ||
+         page < 1 ||
+         !Number.isInteger(limit) ||
+         limit < 1 ||
+         limit > 100 ||
+         !Number.isSafeInteger(skip)
+      ) {
+         throw new AppError(
+            'page must be a positive integer and limit must be between 1 and 100',
+            400,
+         );
+      }
       this.query = this.query.skip(skip).limit(limit);
 
       return this;

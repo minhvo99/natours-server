@@ -215,7 +215,11 @@ export const forgotPassWord = async (req: Request, res: Response, next: NextFunc
    }
 };
 
-export const resetPassWord = async (req: Request, res: Response, next: NextFunction) => {
+export const resetPassWord = async (
+   req: Request<{ token: string }>,
+   res: Response,
+   next: NextFunction,
+) => {
    try {
       //1) Get user based on the token
       const hashedToken = crypto.createHash('sha256').update(req.params?.token).digest('hex');

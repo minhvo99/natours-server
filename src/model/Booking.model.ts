@@ -5,7 +5,7 @@ import { IBooking } from '../constans/Booking';
 const bookingSchema = new mongoose.Schema<IBooking>({
    tour: {
       type: mongoose.Schema.ObjectId,
-      ref: 'Tout',
+      ref: 'Tour',
       required: [true, 'Booking must belong to a Tour!'],
    },
    user: {
@@ -16,19 +16,29 @@ const bookingSchema = new mongoose.Schema<IBooking>({
    price: {
       type: Number,
       required: [true, 'Booking must have a price'],
+      min: [0, 'Booking price cannot be negative'],
+      validate: [Number.isFinite, 'Booking price must be finite'],
+   },
+   startDate: {
+      type: Date,
+      required: [true, 'Booking must have a departure date'],
    },
    createdAt: {
       type: Date,
-      default: Date.now(),
+      default: Date.now,
+      immutable: true,
    },
    paid: {
       type: Boolean,
-      default: true,
+      default: false,
    },
 });
 
-bookingSchema.pre(/^find/, function (this: Query<unknown, unknown>, next) {
-   this.populate('user').populate({
+bookingSchema.index({ tour: 1, startDate: 1 });
+bookingSchema.index({ user: 1, createdAt: -1 });
+
+bookingSchema.pre(['find', 'findOne'], function (this: Query<unknown, unknown>, next) {
+   this.populate({ path: 'user', select: 'name email photo' }).populate({
       path: 'tour',
       select: 'name',
    });

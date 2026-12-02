@@ -9,7 +9,6 @@ import {
    getTourbyId,
    getTourStast,
    getTourWithin,
-   reSizeTourImages,
    updateTour,
    uploadTourImage,
 } from '../controllers/Tour.controller';
@@ -37,13 +36,7 @@ tourRoute
 tourRoute
    .route('/:id')
    .get(getTourbyId)
-   .patch(
-      authorization,
-      restrictTo('admin', 'lead-guide'),
-      uploadTourImage,
-      reSizeTourImages,
-      updateTour,
-   )
+   .patch(authorization, restrictTo('admin', 'lead-guide'), uploadTourImage, updateTour)
    .delete(authorization, restrictTo('admin', 'lead-guide'), deleteTour);
 
 // tourRoute.post('/:id/reviews', authorization, restrictTo('guest'), createReview);

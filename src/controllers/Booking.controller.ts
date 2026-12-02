@@ -1,83 +1,146 @@
-import { deleteOne, updateOne, createOne, getOne, getAll } from './HandleFactory';
+import { Request } from 'express';
+import mongoose from 'mongoose';
 import Booking from '../model/Booking.model';
-// import { catchAsync } from 'src/utils/catchAsync';
-// import { NextFunction, Request, Response } from 'express';
-// import Tour from 'src/model/Tour.model';
-// import User from 'src/model/User.model';
-// import Stripe from 'stripe';
-// import { ITour } from 'src/constans/Tour';
-// import { IUser } from 'src/constans/User';
+import Tour from '../model/Tour.model';
+import User from '../model/User.model';
+import { IUser } from '../constans/User';
+import { deleteOne } from './HandleFactory';
+import { catchAsync } from '../utils/catchAsync';
+import AppError from '../utils/appError';
+import APIFeature from '../utils/apiFeature';
 
-// const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
+const currentUser = (req: Request) => (req as Request & { user: IUser }).user;
+const isStaff = (req: Request) => ['admin', 'lead-guide'].includes(currentUser(req).role);
+const bookingScope = (req: Request) => (isStaff(req) ? {} : { user: currentUser(req).id });
 
-// export const getCheckoutSession = catchAsync(async (req, res, next) => {
-//    // 1) Get the currently booked tour
-//    const tour = (await Tour.findById(req.params.tourId)) as ITour;
-//    // console.log(tour);
+export const createBooking = catchAsync(async (req, res) => {
+   const allowed = isStaff(req) ? ['tour', 'user', 'startDate'] : ['tour', 'startDate'];
+   if (!req.body || Object.keys(req.body).some((key) => !allowed.includes(key))) {
+      throw new AppError(`Only ${allowed.join(', ')} can be provided`, 400);
+   }
+   const userId = isStaff(req) ? req.body.user : currentUser(req).id;
+   if (!mongoose.isObjectIdOrHexString(req.body.tour) || !mongoose.isObjectIdOrHexString(userId)) {
+      throw new AppError('A valid tour and user ID are required', 400);
+   }
+   const startDate = new Date(req.body.startDate);
+   if (
+      typeof req.body.startDate !== 'string' ||
+      !Number.isFinite(startDate.getTime()) ||
+      startDate <= new Date()
+   ) {
+      throw new AppError('A valid future departure date is required', 400);
+   }
 
-//    // 2) Create checkout session
-//    const session = await stripe.checkout.sessions.create({
-//       payment_method_types: ['card'],
+   const session = await mongoose.startSession();
+   try {
+      const booking = await session.withTransaction(
+         async () => {
+            // Serialize reservations for a tour so concurrent requests cannot take the same last seat.
+            const locked = await Tour.updateOne(
+               { _id: req.body.tour, secretTour: { $ne: true } },
+               { $inc: { __v: 1 } },
+               { session },
+            );
+            if (!locked.matchedCount) throw new AppError('Tour not found', 404);
+            const [tour] = await Tour.find({ _id: req.body.tour })
+               .select('price priceDiscount startDates maxGroupSize')
+               .session(session);
+            if (!tour?.startDates?.some((date) => date.getTime() === startDate.getTime())) {
+               throw new AppError('This departure date is not available for the tour', 400);
+            }
+            const user = await User.findOne({ _id: userId, active: true })
+               .select('_id')
+               .session(session);
+            if (!user) throw new AppError('Active user not found', 404);
+            const price = tour.priceDiscount ?? tour.price;
+            if (!Number.isFinite(price) || price < 0 || price > tour.price) {
+               throw new AppError('Tour has an invalid booking price', 400);
+            }
+            // Legacy reservations need a date before their seats can be counted safely.
+            if (
+               await Booking.countDocuments({ tour: tour._id, startDate: null }).session(session)
+            ) {
+               throw new AppError(
+                  'Existing bookings need departure dates before accepting new bookings',
+                  409,
+               );
+            }
+            const booked = await Booking.countDocuments({ tour: tour._id, startDate }).session(
+               session,
+            );
+            if (
+               !Number.isInteger(tour.maxGroupSize) ||
+               tour.maxGroupSize <= 0 ||
+               booked >= tour.maxGroupSize
+            ) {
+               throw new AppError('This departure is fully booked', 409);
+            }
+            const [created] = await Booking.create(
+               [{ tour: tour._id, user: user._id, startDate, price, paid: false }],
+               { session },
+            );
+            return created;
+         },
+         { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+      res.status(201).json({ message: 'Create a new Booking successfully!', data: booking });
+   } finally {
+      await session.endSession();
+   }
+});
 
-//       // success_url: `${req.protocol}://${req.get('host')}/my-tours/?tour=${
-//       //   req.params.tourId
-//       // }&user=${req.user.id}&price=${tour.price}`,
+export const getBooking = catchAsync(async (req, res) => {
+   const booking = await Booking.findOne({ _id: req.params.id, ...bookingScope(req) });
+   if (!booking) throw new AppError('No Booking found with that ID', 404);
+   res.status(200).json({ message: 'Get Booking successfully!', data: booking });
+});
 
-//       success_url: `${req.protocol}://${req.get('host')}/my-tours?alert=booking`,
+export const getAllBookings = catchAsync(async (req, res) => {
+   const page = Number(req.query.page ?? 1);
+   const limit = Number(req.query.limit ?? 100);
+   if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isSafeInteger((page - 1) * limit)
+   ) {
+      throw new AppError(
+         'page must be a positive integer and limit must be between 1 and 100',
+         400,
+      );
+   }
+   const feature = new APIFeature(Booking.find(), req.query)
+      .filter()
+      .sort()
+      .limitFields()
+      .paginate();
+   const bookings = await feature.query.and([bookingScope(req)]);
+   res.status(200).json({
+      message: 'Booking successfully!',
+      total: bookings.length,
+      data: bookings,
+   });
+});
 
-//       cancel_url: `${req.protocol}://${req.get('host')}/tour/${tour?.slug}`,
+export const updateBooking = catchAsync(async (req, res) => {
+   if (!req.body || Object.keys(req.body).length !== 1 || typeof req.body.paid !== 'boolean') {
+      throw new AppError(
+         'Only a boolean paid field can be updated; recreate the booking to change its departure or owner',
+         400,
+      );
+   }
+   const booking = await Booking.findByIdAndUpdate(
+      req.params.id,
+      { paid: req.body.paid },
+      {
+         new: true,
+         runValidators: true,
+      },
+   );
+   if (!booking) throw new AppError('Booking not found', 404);
+   res.status(200).json({ message: 'Update Booking successfully!', data: { booking } });
+});
 
-//       customer_email: (req as any).user.email,
-
-//       client_reference_id: req.params.tourId,
-
-//       line_items: [
-//          {
-//             name: `${tour?.name} Tour`,
-//             description: tour?.summary,
-//             images: [`${req.protocol}://${req.get('host')}/img/tours/${tour?.imageCover}`],
-//             amount: tour?.price * 100,
-//             currency: 'usd',
-//             quantity: 1,
-//          },
-//       ],
-//    });
-
-//    // 3) Create session as response
-//    res.status(200).json({
-//       status: 'success',
-//       session,
-//    });
-// });
-
-// const createBookingCheckout = async (session: any) => {
-//    const tour = session.client_reference_id;
-//    const user = ((await User.findOne({ email: session.customer_email })) as IUser).id;
-//    const price = session.display_items[0].amount / 100;
-//    await Booking.create({ tour, user, price });
-// };
-
-// export const webhookCheckout = (req: Request, res: Response, next: NextFunction) => {
-//    const signature = req.headers['stripe-signature'];
-
-//    let event;
-//    try {
-//       event = stripe.webhooks.constructEvent(
-//          req.body,
-//          signature,
-//          process.env.STRIPE_WEBHOOK_SECRET,
-//       );
-//    } catch (err: unknown) {
-//       return res.status(400).send(`Webhook error: ${(err as any).message}`);
-//    }
-
-//    if (event.type === 'checkout.session.completed') createBookingCheckout(event.data.object);
-
-//    res.status(200).json({ received: true });
-// };
-
-export const createBooking = createOne(Booking, 'Booking');
-export const getBooking = getOne(Booking, 'Booking', '');
-export const getAllBookings = getAll(Booking, 'Booking');
-export const updateBooking = updateOne(Booking, 'Booking');
 export const deleteBooking = deleteOne(Booking, 'Booking');
