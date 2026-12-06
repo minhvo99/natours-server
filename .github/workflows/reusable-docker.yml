@@ -97,6 +97,7 @@ jobs:
               ignore-unfixed: true
               exit-code: '1'
               format: sarif
+              limit-severities-for-sarif: true
               output: trivy-image-amd64.sarif
          - name: Upload image scan (amd64)
            if: always() && hashFiles('trivy-image-amd64.sarif') != ''
@@ -117,6 +118,7 @@ jobs:
               ignore-unfixed: true
               exit-code: '1'
               format: sarif
+              limit-severities-for-sarif: true
               output: trivy-image-arm64.sarif
          - name: Upload image scan (arm64)
            if: always() && hashFiles('trivy-image-arm64.sarif') != ''
