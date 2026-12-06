@@ -2,7 +2,7 @@
    "name": "node-starter",
    "version": "0.0.0",
    "engines": {
-      "node": ">=22.19.0"
+      "node": ">=22.19.0 <23"
    },
    "scripts": {
       "test": "vitest run",

@@ -6,7 +6,7 @@ A REST API for tour discovery, accounts, reviews and departure bookings. Built w
 
 ### Requirements
 
--  Node.js **22.19.0 or later**. `.nvmrc` pins the development version.
+-  Node.js **22.x, starting at 22.19.0**. `.nvmrc` pins the development version.
 -  npm.
 -  MongoDB Atlas with a database user and network access configured. Booking creation requires transactions: use a replica set or sharded cluster.
 -  SMTP credentials for signup welcome emails and password reset emails. Google login also requires a Google OAuth client ID.
