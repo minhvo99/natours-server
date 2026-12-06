@@ -6,31 +6,34 @@ permissions:
    contents: read
 concurrency:
    group: cd-main
+   queue: max
    cancel-in-progress: false
 jobs:
    context:
       name: Check merged main commit
       runs-on: ubuntu-latest
       timeout-minutes: 5
+      permissions:
+         contents: read
+         pull-requests: read
       outputs:
-         current: ${{ steps.commit.outputs.current }}
+         merged: ${{ steps.commit.outputs.merged }}
       steps:
          - id: commit
            env:
               GH_TOKEN: ${{ github.token }}
               SOURCE_SHA: ${{ github.sha }}
            run: |
-              latest=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
               merged=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SOURCE_SHA}/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | .merge_commit_sha] | join("\n")')
-              if [ "$latest" = "$SOURCE_SHA" ] && grep -Fxq "$SOURCE_SHA" <<< "$merged"; then
-                 echo 'current=true' >> "$GITHUB_OUTPUT"
+              if grep -Fxq "$SOURCE_SHA" <<< "$merged"; then
+                 echo 'merged=true' >> "$GITHUB_OUTPUT"
               else
-                 echo 'Skipped: superseded commit or no merged PR into main.' >> "$GITHUB_STEP_SUMMARY"
+                 echo 'Skipped: no merged PR into main.' >> "$GITHUB_STEP_SUMMARY"
               fi
    release-please:
       name: Release please
       needs: context
-      if: needs.context.outputs.current == 'true'
+      if: needs.context.outputs.merged == 'true'
       runs-on: ubuntu-latest
       timeout-minutes: 10
       permissions:
@@ -77,7 +80,7 @@ jobs:
    quality:
       name: Quality gate
       needs: context
-      if: needs.context.outputs.current == 'true'
+      if: needs.context.outputs.merged == 'true'
       uses: $/.github/workflows/reusable-node-ci.yml
       with:
          ref: ${{ github.sha }}
@@ -182,11 +185,17 @@ jobs:
               IMAGE: ${{ needs.build-push.outputs.image }}
               NAME: ${{ needs.build-push.outputs.name }}
               VERSION: ${{ needs.release-please.outputs.version }}
+              GH_TOKEN: ${{ github.token }}
+              SOURCE_SHA: ${{ github.sha }}
            shell: bash
            run: |
-              tags=(--tag "${NAME}:latest")
               if [ -n "$VERSION" ]; then
-                 tags+=(--tag "${NAME}:v${VERSION}" --tag "${NAME}:${VERSION}")
+                 docker buildx imagetools create --tag "${NAME}:v${VERSION}" --tag "${NAME}:${VERSION}" "$IMAGE"
               fi
-              docker buildx imagetools create "${tags[@]}" "$IMAGE"
+              latest=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+              if [ "$latest" = "$SOURCE_SHA" ]; then
+                 docker buildx imagetools create --tag "${NAME}:latest" "$IMAGE"
+              else
+                 echo 'Skipped latest: main has a newer commit.' >> "$GITHUB_STEP_SUMMARY"
+              fi
               printf '## Published container image\n\n`%s`\n' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

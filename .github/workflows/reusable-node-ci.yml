@@ -32,6 +32,7 @@ jobs:
          - run: npm run lint
          - run: npm run format:check
          - run: npm run typecheck
+         - run: npm run test:cicd
          - name: Unit and HTTP tests with coverage
            env:
               JWT_SECRET_KEY: ci-access-token-secret

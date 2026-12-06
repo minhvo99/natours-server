@@ -156,17 +156,18 @@ Feature services extend `BaseRepository`; `AuthService` inherits it through `Use
 
 ## Testing
 
-| Command                    | Purpose                                                     |
-| -------------------------- | ----------------------------------------------------------- |
-| `npm test`                 | Run Vitest unit and HTTP regression tests                   |
-| `npm run test:services`    | Run service/repository tests with coverage                  |
-| `npm run test:coverage`    | Run all Vitest tests with service/repository coverage       |
-| `npm run test:integration` | Run booking integration tests against a MongoDB replica set |
-| `npm run check:build`      | Smoke-test the compiled app and Swagger without a database  |
-| `npm run build`            | Compile TypeScript and resolve aliases                      |
-| `npm run typecheck`        | Check TypeScript without generating output                  |
-| `npm run format:check`     | Check repository formatting                                 |
-| `npm run lint`             | Run ESLint                                                  |
+| Command                    | Purpose                                                       |
+| -------------------------- | ------------------------------------------------------------- |
+| `npm test`                 | Run Vitest unit and HTTP regression tests                     |
+| `npm run test:services`    | Run service/repository tests with coverage                    |
+| `npm run test:coverage`    | Run all Vitest tests with service/repository coverage         |
+| `npm run test:cicd`        | Test release eligibility, version tags and image verification |
+| `npm run test:integration` | Run booking integration tests against a MongoDB replica set   |
+| `npm run check:build`      | Smoke-test the compiled app and Swagger without a database    |
+| `npm run build`            | Compile TypeScript and resolve aliases                        |
+| `npm run typecheck`        | Check TypeScript without generating output                    |
+| `npm run format:check`     | Check repository formatting                                   |
+| `npm run lint`             | Run ESLint                                                    |
 
 Services and controllers have colocated `.spec.ts` files; HTTP regression tests live in `tests/express.test.ts`. Coverage thresholds are **91% per file** for statements, branches, functions and lines in services and repositories. Reports are written to `coverage/`. Test files are excluded from the production build.
 
@@ -239,7 +240,7 @@ CodeQL analyzes JavaScript/TypeScript. Dependency review rejects newly introduce
 
 ### Build and publish
 
-A push to `main` starts CD, whose first job checks GitHub for an associated merged PR with that exact merge commit and confirms it is still the main tip. Direct commits without a merged PR and superseded merges are skipped. This keeps publication restricted to merged PRs, including PRs from forks, without granting write credentials to PR-triggered workflows. The same source commit is used by quality checks, release metadata and the Docker build.
+A push to `main` starts CD, whose first job checks GitHub for an associated merged PR with that exact merge commit. Direct commits without a merged PR are skipped. CD queues up to 100 pending runs so closely spaced merges retain their release images. Every merged commit remains eligible for SHA/version tags; only the current main tip may promote `latest`. This keeps publication restricted to merged PRs, including PRs from forks, without granting write credentials to PR-triggered workflows. The same source commit is used by quality checks, release metadata and the Docker build.
 
 After quality and release management succeed, the pipeline:
 

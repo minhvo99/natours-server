@@ -10,6 +10,7 @@
       "test:services": "vitest run src/services src/repositories --coverage",
       "test:coverage": "vitest run --coverage",
       "test:integration": "node --test tests/booking.integration.test.cjs",
+      "test:cicd": "node --test tests/cicd.test.cjs",
       "dev": "nodemon --watch src --exec ts-node src/index.ts",
       "build": "npm run rm-dist && npx tsc && tsc-alias && echo 'Build complete'",
       "vercel-build": "npm run build",
