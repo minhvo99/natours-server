@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "nodejs-backend-patterns": {
+      "commit": "fc6dd57c1278ede976540e61d7e2a12290227085",
+      "computedHash": "e478380e9c9d245d0c4caf6574d00934aca71fc62101e571262cdd26f958f4f1",
+      "skillPath": "plugins/javascript-typescript/skills/nodejs-backend-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

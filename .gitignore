@@ -8,3 +8,5 @@ http.http
 .idea
 package-lock.json
 public/tours/*
+.agents/
+.claude/

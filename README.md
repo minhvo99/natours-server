@@ -38,6 +38,21 @@ GOOGLE_CLIENT_ID=
 
 ## API Documentation
 
+### Swagger UI
+
+Run `npm run dev`, then open [Swagger UI](http://localhost:8080/api-docs/).
+If `PORT` is set, use that port instead of `8080`.
+The [OpenAPI JSON](http://localhost:8080/api-docs.json) can also be imported into Postman.
+
+Swagger configuration and shared schemas live in `src/docs/swagger.ts`.
+Endpoint documentation is written in English as `@openapi` JSDoc comments next to
+the handlers in `src/routes/*.route.ts`. `swagger-jsdoc` reads those annotations
+from TypeScript during development and from the compiled JavaScript after a build.
+All requests use `/api/v1` on the same server, so the docs also work after deployment.
+Log in with `POST /log-in`, copy `accessToken`, then click **Authorize** and paste
+the token without the `Bearer` prefix. Use **Try it out** to call an endpoint.
+These requests use real data, including create, update and delete operations.
+
 ### Base URL
 
 ```

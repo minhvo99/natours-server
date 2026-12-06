@@ -4,6 +4,7 @@ import express from 'express';
 import Tour from '../src/model/Tour.model';
 import { uploadUserPhoto } from '../src/controllers/User.controller';
 import { errorHandler } from '../src/controllers/Error.controller';
+import swaggerDocument from '../src/docs/swagger';
 
 vi.mock('../src/configs/database.config', () => ({
    default: { connect: vi.fn().mockResolvedValue(undefined) },
@@ -49,6 +50,27 @@ test.each(['/', '/api/v1/not-found'])('unknown route %s returns JSON 404', async
    const response = await fetch(`${base}${path}`);
    expect(response.status).toBe(404);
    expect(await response.json()).toMatchObject({ status: 'Fail' });
+});
+
+test('Swagger UI, its assets and the OpenAPI JSON are accessible without authentication', async () => {
+   const html = await fetch(`${base}/api-docs/`);
+   expect(html.status).toBe(200);
+   expect(await html.text()).toContain('swagger-ui-init.js');
+   expect(html.headers.get('content-security-policy')).toContain("script-src 'self'");
+   expect(html.headers.get('content-security-policy')).not.toContain('upgrade-insecure-requests');
+   for (const asset of ['swagger-ui.css', 'swagger-ui-bundle.js', 'swagger-ui-init.js']) {
+      const response = await fetch(`${base}/api-docs/${asset}`);
+      expect(response.status, asset).toBe(200);
+      expect(response.headers.get('content-type'), asset).toMatch(/css|javascript/);
+      if (asset === 'swagger-ui-init.js') expect(await response.text()).toContain('Natours API');
+      else await response.arrayBuffer();
+   }
+   const json = await fetch(`${base}/api-docs.json`);
+   expect(json.status).toBe(200);
+   expect(await json.json()).toEqual(swaggerDocument);
+   const api = await fetch(`${base}/api/v1/tour`);
+   expect(api.headers.get('content-security-policy')).toContain('upgrade-insecure-requests');
+   await api.arrayBuffer();
 });
 
 test('nested filters still work and MongoDB operators from query strings are removed', async () => {

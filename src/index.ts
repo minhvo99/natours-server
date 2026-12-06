@@ -10,6 +10,8 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import mongoSanitize from 'express-mongo-sanitize';
 import { config } from 'dotenv';
+import swaggerUi from 'swagger-ui-express';
+import swaggerDocument from './docs/swagger';
 
 // Load environment variables
 config();
@@ -79,6 +81,19 @@ db.connect().catch((err) => {
 
 // API routes
 app.use('/api/v1', appRouter);
+
+app.get('/api-docs.json', (_req, res) => {
+   res.json(swaggerDocument);
+});
+app.use(
+   '/api-docs',
+   helmet.contentSecurityPolicy({ directives: { upgradeInsecureRequests: null } }),
+   swaggerUi.serve,
+   swaggerUi.setup(swaggerDocument, {
+      customSiteTitle: 'Natours API Docs',
+      swaggerOptions: { validatorUrl: null },
+   }),
+);
 
 // Handle unknown routes
 app.use((req: Request, res: Response, next: NextFunction) => {
