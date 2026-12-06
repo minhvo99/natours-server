@@ -1,0 +1,50 @@
+name: Reusable Node CI
+on:
+   workflow_call:
+      inputs:
+         ref:
+            type: string
+            default: ''
+         node-versions:
+            type: string
+            default: '["22.19.0", "22"]'
+permissions:
+   contents: read
+jobs:
+   quality:
+      name: Node ${{ matrix.node }}
+      runs-on: ubuntu-latest
+      timeout-minutes: 15
+      strategy:
+         fail-fast: false
+         matrix:
+            node: ${{ fromJSON(inputs.node-versions) }}
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              ref: ${{ inputs.ref || github.sha }}
+              persist-credentials: false
+         - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+           with:
+              node-version: ${{ matrix.node }}
+              cache: npm
+         - run: npm ci
+         - run: npm run lint
+         - run: npm run format:check
+         - run: npm run typecheck
+         - run: npm run test:cicd
+         - name: Unit and HTTP tests with coverage
+           env:
+              JWT_SECRET_KEY: ci-access-token-secret
+              JWT_REFRESH_KEY: ci-refresh-token-secret
+           run: npm run test:coverage
+         - run: npm run build
+         - run: npm run check:build
+         - name: Coverage report
+           if: always() && hashFiles('coverage/coverage-summary.json') != ''
+           uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+           with:
+              name: coverage-${{ matrix.node }}-${{ github.run_id }}-${{ github.run_attempt }}
+              path: coverage/
+              retention-days: 7
+              if-no-files-found: error

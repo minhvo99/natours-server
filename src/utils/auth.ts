@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 dotenv.config();
 const SERECT = process.env.JWT_SECRET_KEY as Secret;
 const REFRESH_SERECT = process.env.JWT_REFRESH_KEY as Secret;
-const accessTokenExpiresIn = process.env.JWT_EXPIRE_IN || '1h'; 
+const accessTokenExpiresIn = process.env.JWT_EXPIRE_IN || '1h';
 const refreshTokenExpiresIn = process.env.JWT_REFRESH_KEY_EXPIRE_IN || '7d';
 
 export const signToken = (user: any) => {

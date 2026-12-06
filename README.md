@@ -156,15 +156,18 @@ Feature services extend `BaseRepository`; `AuthService` inherits it through `Use
 
 ## Testing
 
-| Command                    | Purpose                                                     |
-| -------------------------- | ----------------------------------------------------------- |
-| `npm test`                 | Run Vitest unit and HTTP regression tests                   |
-| `npm run test:services`    | Run service/repository tests with coverage                  |
-| `npm run test:coverage`    | Run all Vitest tests with service/repository coverage       |
-| `npm run test:integration` | Run booking integration tests against a MongoDB replica set |
-| `npm run check:build`      | Smoke-test the compiled app and Swagger without a database  |
-| `npm run build`            | Compile TypeScript and resolve aliases                      |
-| `npm run lint`             | Run ESLint                                                  |
+| Command                    | Purpose                                                       |
+| -------------------------- | ------------------------------------------------------------- |
+| `npm test`                 | Run Vitest unit and HTTP regression tests                     |
+| `npm run test:services`    | Run service/repository tests with coverage                    |
+| `npm run test:coverage`    | Run all Vitest tests with service/repository coverage         |
+| `npm run test:cicd`        | Test release eligibility, version tags and image verification |
+| `npm run test:integration` | Run booking integration tests against a MongoDB replica set   |
+| `npm run check:build`      | Smoke-test the compiled app and Swagger without a database    |
+| `npm run build`            | Compile TypeScript and resolve aliases                        |
+| `npm run typecheck`        | Check TypeScript without generating output                    |
+| `npm run format:check`     | Check repository formatting                                   |
+| `npm run lint`             | Run ESLint                                                    |
 
 Services and controllers have colocated `.spec.ts` files; HTTP regression tests live in `tests/express.test.ts`. Coverage thresholds are **91% per file** for statements, branches, functions and lines in services and repositories. Reports are written to `coverage/`. Test files are excluded from the production build.
 
@@ -176,36 +179,97 @@ TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' npm run test:integr
 
 Without `TEST_MONGODB_URI`, the suite is skipped. With it, the suite creates a unique `natours_booking_test_*` database and drops that database afterward. The test user needs permission to create and drop a test database. Cases cover booking ownership, server pricing, payment permissions, concurrent last-seat reservations, rollback and seat release.
 
-## CI/CD
+## Docker and GHCR
 
-GitHub Actions runs `.github/workflows/ci-cd.yml` with two jobs, `ci` and `cd` (`cd` requires `ci` to succeed):
+The container pipeline follows the structure of [CI-CD-Beginner](https://github.com/taovietducofficial/CI-CD-Beginner/tree/cf457b98f332fd1096173c315b11714973d2ec71), adapted to Natours and its supported Node 22 runtime.
 
-1. **CI:** On PRs targeting `main`, install with `npm ci`, run Vitest with coverage, build TypeScript and smoke-test the compiled Swagger UI, JSON spec and browser assets. These checks use mocked database access and do not require production secrets.
-2. **Pre-deploy (CI job):** When a PR is merged into `main`, repeat CI on its merge commit, pull Vercel production settings and build production artifacts with Vercel CLI. Include Swagger distribution files in the prebuilt function, verify its Node 22 runtime and smoke-test the bundled HTTP app before deployment. Archive the verified output and project metadata as a one-day GitHub artifact; exclude the pulled environment file.
-3. **CD job:** Only after CI succeeds, download its artifact and deploy it without rebuilding and verify production Swagger status codes, content types and non-empty responses. Closed PRs without a merge do not deploy, and direct pushes to `main` do not trigger this workflow.
-
-Production jobs run one at a time. A merged commit is skipped if `main` has already advanced before its deployment job starts. Vercel's automatic Git deployments are disabled in `vercel.json`, so they cannot deploy independently of CI. This workflow does not create preview deployments.
-
-Configure these repository settings under **Settings → Secrets and variables → Actions**:
-
-| Kind     | Name                | Value                                                                       |
-| -------- | ------------------- | --------------------------------------------------------------------------- |
-| Secret   | `VERCEL_TOKEN`      | Vercel deployment token authorized for the project/team                     |
-| Variable | `VERCEL_ORG_ID`     | Vercel team ID                                                              |
-| Variable | `VERCEL_PROJECT_ID` | Vercel project ID                                                           |
-| Variable | `PRODUCTION_URL`    | Public production origin, such as `https://natours-server-brown.vercel.app` |
-
-Application secrets remain in Vercel's **Production** environment. The deploy job uses the GitHub `production` environment; its approval rules, if configured, also apply. No credentials are needed by the PR CI job. To prevent merging a failing PR, require the CI check through GitHub branch protection.
-
-You can run the smoke check locally after building:
+### Build and test locally
 
 ```sh
-npm run build
-npm run check:build
-node scripts/check-build.cjs https://natours-server-brown.vercel.app
+docker build -t natours:local .
+platform=$(docker image inspect natours:local --format '{{.Os}}/{{.Architecture}}')
+bash scripts/smoke-image.sh natours:local "$platform"
 ```
 
-The local check starts a temporary HTTP server without connecting to MongoDB. The URL form reads the existing server and never creates, updates or deletes data.
+The multi-stage Dockerfile pins Node 22 by digest, compiles TypeScript, copies email templates and keeps production dependencies in the final image. It runs as the nonroot `node` user, upgrades runtime OS packages and removes npm/build tools from the runtime. No `.env`, keys, development dependencies or local credentials are copied into the image.
+
+Smoke checks run with no external network or credentials. They verify process health, Swagger HTML/spec/assets, Sharp JPEG generation, Pug templates, nonroot execution and writable upload/log directories. Liveness uses `/api-docs.json`; it does not prove MongoDB or SMTP is reachable.
+
+Run the app with your own environment settings:
+
+```sh
+docker run --rm --name natours -p 8080:8080 \
+  --env-file .env -e NODE_ENV=production \
+  -v natours-tours:/app/publict/tours \
+  -v natours-profiles:/app/publics/imgs \
+  -v natours-logs:/app/logs \
+  natours:local
+```
+
+`NODE_ENV=production` explicitly overrides the development value in the example `.env`. Named volumes keep uploaded images and local logs across container replacement. MongoDB remains an external service; transaction support is still required for bookings.
+
+## CI/CD
+
+CI and CD are separate workflows, with reusable quality and Docker workflows:
+
+| File                                     | Responsibility                                                                                              |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/ci.yml`               | PR title, quality gate, CodeQL, dependency review, Trivy filesystem scan, Zizmor and container smoke checks |
+| `.github/workflows/reusable-node-ci.yml` | Node 22.19.0 and latest 22.x: lint, formatting, typecheck, Vitest coverage, build and compiled smoke checks |
+| `.github/workflows/cd.yml`               | Merged-main guard, release-please, quality gate, image publishing and independent verification              |
+| `.github/workflows/reusable-docker.yml`  | Multi-platform build, smoke tests, image scans, attestations, signing and verified tags                     |
+
+```mermaid
+flowchart LR
+  PR[Pull request] --> CI[Quality and security checks]
+  Merge[PR merged into main] --> Release[Release management]
+  Merge --> Quality[Reusable quality gate]
+  Release --> Build[Build amd64 and arm64]
+  Quality --> Build
+  Build --> Scan[Smoke tests and image scans]
+  Scan --> Sign[Provenance and keyless signing]
+  Sign --> Verify[Verify signature, provenance and SBOM]
+  Verify --> GHCR[Publish verified GHCR tags]
+```
+
+### CI gates
+
+PRs targeting `main` and pushes to other branches run CI. PR title edits rerun the title check; titles must use Conventional Commits such as `feat:`, `fix:`, `refactor:`, `test:` or `ci:`. Coverage reports are retained for seven days, and per-file thresholds remain 91%. ESLint errors block CI; existing warnings remain visible.
+
+CodeQL analyzes JavaScript/TypeScript. Dependency review rejects newly introduced high-severity vulnerabilities. Trivy scans the lockfile, including development dependencies, and blocks fixable HIGH/CRITICAL issues. Zizmor audits the workflows. PR container checks build and run an amd64 image without publishing it or using production secrets.
+
+### Build and publish
+
+A push to `main` starts CD, whose first job checks GitHub for an associated merged PR with that exact merge commit. Direct commits without a merged PR are skipped. CD queues up to 100 pending runs so closely spaced merges retain their release images. Every merged commit remains eligible for SHA/version tags; only the current main tip may promote `latest`. This keeps publication restricted to merged PRs, including PRs from forks, without granting write credentials to PR-triggered workflows. The same source commit is used by quality checks, release metadata and the Docker build.
+
+After quality and release management succeed, the pipeline:
+
+1. Builds and pushes an amd64/arm64 index with BuildKit SBOM and provenance, initially tagged by commit SHA.
+2. Runs smoke checks on both platforms and scans each registry platform for fixable HIGH/CRITICAL vulnerabilities. A failing scan prevents signing and promotion.
+3. Adds GitHub build provenance and signs the immutable index digest with keyless Cosign.
+4. Verifies the exact repository, trusted reusable workflow on `main`, GitHub OIDC issuer, hosted-runner provenance and attached SPDX SBOM.
+5. Publishes `latest` and any release version tags only after verification succeeds. The image digest is written to the job summary.
+
+Separate jobs verify the published digest and rebuild amd64 without cache to compare its platform manifest. Both checks must pass before `latest` and version tags are promoted. The Docker base digest and runtime Debian snapshot pin build inputs; package-manager logs are removed so build-time timestamps do not change layer contents.
+
+Use the immutable `ghcr.io/minhvo99/natours-server@sha256:...` reference from the job summary when consuming an image. GitHub packages may initially be private; authenticate to GHCR with package-read access when needed. Tags are conveniences, not verification inputs.
+
+### Release and repository configuration
+
+Publishing uses the workflow's `GITHUB_TOKEN`, scoped package/attestation permissions and GitHub OIDC. It does not require `VERCEL_TOKEN`, registry passwords or signing keys. Dependabot checks npm, Actions and the Docker base weekly. Third-party Actions are pinned by commit SHA.
+
+Release-please manages version/changelog PRs and GitHub releases through `release-please-config.json` and `.release-please-manifest.json`. Repository Actions settings must allow Actions to create pull requests. Bot-created release PRs explicitly dispatch the CI-only workflow, because events created with `GITHUB_TOKEN` normally do not start another run. Only a subsequent human merge into `main` can start CD.
+
+`.github/CODEOWNERS` assigns project ownership. `.github/rulesets/main-branch-protection.json` defines PR-only changes, linear history, deletion/force-push protection and required CI checks. Import it through repository ruleset settings after confirming check names; storing the file alone does not activate a GitHub ruleset.
+
+**Current scope:** build, scan, verify and publish images to GHCR. There is no container server yet, so no staging/production deployment job or placeholder deploy command is included. The existing Vercel service is left running; automatic Vercel Git deployments remain disabled. Add a concrete deployment target and production approval gate when hosting is available.
+
+To verify an image yourself, install Cosign, GitHub CLI, Docker/buildx and jq; authenticate to GitHub/GHCR, then run:
+
+```sh
+export GITHUB_REPOSITORY=minhvo99/natours-server
+bash scripts/verify-image.sh 'ghcr.io/minhvo99/natours-server@sha256:REPLACE_WITH_DIGEST'
+```
 
 ## Build and production startup
 

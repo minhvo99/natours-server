@@ -1,0 +1,146 @@
+name: Reusable Docker build and publish
+on:
+   workflow_call:
+      inputs:
+         ref:
+            type: string
+            required: true
+      outputs:
+         image:
+            description: Verified image reference by digest
+            value: ${{ jobs.build.outputs.image }}
+         name:
+            description: Registry image name
+            value: ${{ jobs.build.outputs.name }}
+         labels:
+            description: Labels used by the published build
+            value: ${{ jobs.build.outputs.labels }}
+permissions:
+   contents: read
+jobs:
+   build:
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.ref == github.sha
+      runs-on: ubuntu-latest
+      timeout-minutes: 40
+      permissions:
+         contents: read
+         packages: write
+         id-token: write
+         attestations: write
+         security-events: write
+      outputs:
+         image: ${{ steps.image.outputs.ref }}
+         labels: ${{ steps.meta.outputs.labels }}
+         name: ${{ steps.source.outputs.name }}
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              ref: ${{ inputs.ref }}
+              persist-credentials: false
+         - name: Source and image metadata
+           id: source
+           run: |
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              echo "epoch=$(git log -1 --pretty=%ct)" >> "$GITHUB_OUTPUT"
+              echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+         - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+         - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+         - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+           with:
+              registry: ghcr.io
+              username: ${{ github.actor }}
+              password: ${{ secrets.GITHUB_TOKEN }}
+         - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+           id: meta
+           with:
+              images: ${{ steps.source.outputs.name }}
+              tags: type=raw,value=sha-${{ steps.source.outputs.sha }}
+              labels: |
+                 org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+                 org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
+         - name: Build and push multi-platform image
+           id: build
+           uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+           env:
+              SOURCE_DATE_EPOCH: ${{ steps.source.outputs.epoch }}
+           with:
+              context: .
+              platforms: linux/amd64,linux/arm64
+              tags: ${{ steps.meta.outputs.tags }}
+              labels: ${{ steps.meta.outputs.labels }}
+              cache-from: type=gha,scope=release-docker
+              cache-to: type=gha,mode=max,scope=release-docker
+              build-args: SOURCE_DATE_EPOCH=${{ steps.source.outputs.epoch }}
+              sbom: true
+              provenance: mode=max
+              outputs: type=image,push=true,oci-mediatypes=true,rewrite-timestamp=true
+         - name: Immutable image reference
+           id: image
+           env:
+              NAME: ${{ steps.source.outputs.name }}
+              DIGEST: ${{ steps.build.outputs.digest }}
+           run: echo "ref=${NAME}@${DIGEST}" >> "$GITHUB_OUTPUT"
+         - name: Smoke test every published platform
+           env:
+              IMAGE: ${{ steps.image.outputs.ref }}
+           run: bash scripts/smoke-image.sh "$IMAGE" linux/amd64 linux/arm64
+         - name: Scan release image (amd64)
+           uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+           env:
+              TRIVY_PLATFORM: linux/amd64
+              TRIVY_IMAGE_SRC: remote
+           with:
+              version: v0.69.3
+              image-ref: ${{ steps.image.outputs.ref }}
+              scanners: vuln
+              severity: HIGH,CRITICAL
+              ignore-unfixed: true
+              exit-code: '1'
+              format: sarif
+              output: trivy-image-amd64.sarif
+         - name: Upload image scan (amd64)
+           if: always() && hashFiles('trivy-image-amd64.sarif') != ''
+           uses: github/codeql-action/upload-sarif@bf58c2ac1f8060aa73f1225f461c80391348076a
+           with:
+              sarif_file: trivy-image-amd64.sarif
+              category: trivy-image-amd64
+         - name: Scan release image (arm64)
+           uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+           env:
+              TRIVY_PLATFORM: linux/arm64
+              TRIVY_IMAGE_SRC: remote
+           with:
+              version: v0.69.3
+              image-ref: ${{ steps.image.outputs.ref }}
+              scanners: vuln
+              severity: HIGH,CRITICAL
+              ignore-unfixed: true
+              exit-code: '1'
+              format: sarif
+              output: trivy-image-arm64.sarif
+         - name: Upload image scan (arm64)
+           if: always() && hashFiles('trivy-image-arm64.sarif') != ''
+           uses: github/codeql-action/upload-sarif@bf58c2ac1f8060aa73f1225f461c80391348076a
+           with:
+              sarif_file: trivy-image-arm64.sarif
+              category: trivy-image-arm64
+         - name: Attest build provenance
+           uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+           with:
+              subject-name: ${{ steps.source.outputs.name }}
+              subject-digest: ${{ steps.build.outputs.digest }}
+              push-to-registry: true
+         - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+         - name: Sign image by digest
+           env:
+              IMAGE: ${{ steps.image.outputs.ref }}
+           run: cosign sign --yes "$IMAGE"
+         - name: Verify signature, provenance and SBOM
+           env:
+              IMAGE: ${{ steps.image.outputs.ref }}
+              GH_TOKEN: ${{ github.token }}
+           run: bash scripts/verify-image.sh "$IMAGE"
+         - name: Publish image summary
+           env:
+              IMAGE: ${{ steps.image.outputs.ref }}
+           run: printf '## Verified container image\n\n`%s`\n' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
