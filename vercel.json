@@ -4,7 +4,7 @@
    "outputDirectory": "dist",
    "functions": {
       "dist/index.js": {
-         "includeFiles": ["node_modules/swagger-ui-dist/**"]
+         "includeFiles": "node_modules/swagger-ui-dist/**"
       }
    },
    "env": {
