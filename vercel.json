@@ -2,12 +2,11 @@
    "version": 2,
    "buildCommand": "npm run build",
    "outputDirectory": "dist",
-   "rewrites": [
-      {
-         "source": "/(.*)",
-         "destination": "/dist/index.js"
+   "functions": {
+      "dist/index.js": {
+         "includeFiles": "node_modules/swagger-ui-dist/**"
       }
-   ],
+   },
    "env": {
       "NODE_ENV": "production"
    }
