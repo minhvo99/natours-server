@@ -7,6 +7,8 @@ const model = {
    findById: vi.fn(),
    findByIdAndUpdate: vi.fn(),
    findByIdAndDelete: vi.fn(),
+   findOneAndUpdate: vi.fn(),
+   findOneAndDelete: vi.fn(),
 };
 let service: ReviewService;
 beforeEach(() => {
@@ -14,6 +16,64 @@ beforeEach(() => {
    service = new ReviewService(model as any);
 });
 describe('ReviewService', () => {
+   it('updates only the authenticated author review with an atomic owner filter', async () => {
+      model.findOneAndUpdate.mockResolvedValue({ review: 'Updated', rating: 4 });
+      expect(
+         await service.updateOwnedReview('id', { review: 'Updated', rating: 4 }, 'owner'),
+      ).toEqual({ review: 'Updated', rating: 4 });
+      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+         { _id: 'id', user: 'owner' },
+         { $set: { review: 'Updated', rating: 4 } },
+         { returnDocument: 'after', runValidators: true },
+      );
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+   });
+   it('deletes only the authenticated author review with an atomic owner filter', async () => {
+      model.findOneAndDelete.mockResolvedValue({ rating: 5 });
+      expect(await service.deleteOwnedReview('id', 'owner')).toEqual({ rating: 5 });
+      expect(model.findOneAndDelete).toHaveBeenCalledWith({ _id: 'id', user: 'owner' });
+      expect(model.findByIdAndDelete).not.toHaveBeenCalled();
+   });
+   it('denies updates and deletes when no review belongs to the caller', async () => {
+      model.findOneAndUpdate.mockResolvedValue(null);
+      model.findOneAndDelete.mockResolvedValue(null);
+      await expect(
+         service.updateOwnedReview('foreign', { rating: 4 }, 'other'),
+      ).rejects.toMatchObject({ statusCode: 404 });
+      await expect(service.deleteOwnedReview('foreign', 'other')).rejects.toMatchObject({
+         statusCode: 404,
+      });
+   });
+   it.each([
+      {},
+      { user: 'other' },
+      { tour: 'other' },
+      { createdAt: new Date() },
+      { $set: { user: 'other' } },
+      { $unset: { user: 1 } },
+      { rating: 4, user: 'other' },
+   ])('rejects empty updates and fields outside review/rating: %j', async (body) => {
+      await expect(service.updateOwnedReview('id', body, 'owner')).rejects.toMatchObject({
+         statusCode: 400,
+      });
+      expect(model.findOneAndUpdate).not.toHaveBeenCalled();
+   });
+   it('requires an authenticated author for both writes', async () => {
+      await expect(service.updateOwnedReview('id', { rating: 4 }, '')).rejects.toMatchObject({
+         statusCode: 401,
+      });
+      await expect(service.deleteOwnedReview('id', '')).rejects.toMatchObject({ statusCode: 401 });
+      expect(model.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(model.findOneAndDelete).not.toHaveBeenCalled();
+   });
+   it('propagates database failures from owner-scoped writes', async () => {
+      model.findOneAndUpdate.mockRejectedValue(new Error('offline'));
+      model.findOneAndDelete.mockRejectedValue(new Error('offline'));
+      await expect(service.updateOwnedReview('id', { rating: 4 }, 'owner')).rejects.toThrow(
+         'offline',
+      );
+      await expect(service.deleteOwnedReview('id', 'owner')).rejects.toThrow('offline');
+   });
    it('uses the production model by default', () =>
       expect(new ReviewService()).toBeInstanceOf(ReviewService));
    it('prepares a nested review with the authenticated owner', () => {

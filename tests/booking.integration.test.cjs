@@ -111,12 +111,12 @@ test(
             error ? reject(error) : resolve(listening),
          );
       });
-      const base = `http://127.0.0.1:${server.address().port}/api/v1/bookings`;
-      const request = async (user, method, path = '', body) => {
+      const base = `http://127.0.0.1:${server.address().port}/api/v1`;
+      const request = async (user, method, path = '', body, resource = 'bookings') => {
          const headers = { 'Content-Type': 'application/json' };
          if (user)
             headers.Authorization = `Bearer ${jwt.sign({ id: user.id }, process.env.JWT_SECRET_KEY)}`;
-         const response = await fetch(`${base}${path}`, {
+         const response = await fetch(`${base}/${resource}${path}`, {
             method,
             headers,
             body: body === undefined ? undefined : JSON.stringify(body),
@@ -126,6 +126,103 @@ test(
             body: response.status === 204 ? null : await response.json(),
          };
       };
+      await t.test('only review authors can update/delete through either route', async () => {
+         const tour = await makeTour('Review ownership regression tour');
+         const created = await request(
+            guest,
+            'POST',
+            '',
+            {
+               tour: tour.id,
+               review: 'Original review',
+               rating: 5,
+            },
+            'review',
+         );
+         assert.equal(created.status, 201);
+         const id = created.body.data.id;
+         const routes = ['review', `tour/${tour.id}/reviews`];
+         for (const resource of routes) {
+            assert.equal(
+               (await request(null, 'PATCH', `/${id}`, { rating: 1 }, resource)).status,
+               401,
+            );
+            assert.equal(
+               (await request(null, 'DELETE', `/${id}`, undefined, resource)).status,
+               401,
+            );
+            assert.equal(
+               (await request(other, 'PATCH', `/${id}`, { rating: 1 }, resource)).status,
+               404,
+            );
+            assert.equal(
+               (await request(other, 'DELETE', `/${id}`, undefined, resource)).status,
+               404,
+            );
+            for (const body of [
+               { user: other.id },
+               { tour: tour.id },
+               { $set: { user: other.id } },
+               { rating: 1, user: other.id },
+            ]) {
+               assert.equal((await request(guest, 'PATCH', `/${id}`, body, resource)).status, 400);
+            }
+            assert.equal(
+               (await request(guest, 'PATCH', `/${id}`, { rating: 6 }, resource)).status,
+               400,
+            );
+         }
+         let stored = await Review.findById(id);
+         assert.equal(stored.review, 'Original review');
+         assert.equal(stored.rating, 5);
+         assert.equal(stored.user.id, guest.id);
+         assert.equal(String(stored.tour), tour.id);
+         assert.equal((await Tour.findById(tour.id)).ratingsAverage, 5);
+         for (const resource of routes) {
+            const updated = await request(
+               guest,
+               'PATCH',
+               `/${id}`,
+               {
+                  review: 'Updated by author',
+                  rating: 3,
+               },
+               resource,
+            );
+            assert.equal(updated.status, 200);
+            assert.equal(updated.body.data.tour.rating, 3);
+            assert.equal((await Tour.findById(tour.id)).ratingsAverage, 3);
+         }
+         assert.equal((await request(guest, 'DELETE', `/${id}`, undefined, routes[1])).status, 204);
+         assert.equal(await Review.findById(id), null);
+         stored = await Tour.findById(tour.id);
+         assert.equal(stored.ratingsQuantity, 0);
+         assert.equal(stored.ratingsAverage, 0);
+         const second = await Review.create({
+            tour: tour.id,
+            user: guest.id,
+            review: 'Second',
+            rating: 4,
+         });
+         assert.equal(
+            (await request(guest, 'DELETE', `/${second.id}`, undefined, 'review')).status,
+            204,
+         );
+         for (const method of ['PATCH', 'DELETE']) {
+            assert.equal(
+               (
+                  await request(
+                     guest,
+                     method,
+                     `/${id}`,
+                     method === 'PATCH' ? { rating: 2 } : undefined,
+                     'review',
+                  )
+               ).status,
+               404,
+            );
+         }
+      });
       const tour = await makeTour('Booking integration tour');
       let bookingId;
       await t.test(
