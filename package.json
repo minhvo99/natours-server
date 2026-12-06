@@ -6,6 +6,7 @@
    },
    "scripts": {
       "test": "vitest run",
+      "check:build": "node scripts/check-build.cjs",
       "test:services": "vitest run src/services src/repositories --coverage",
       "test:coverage": "vitest run --coverage",
       "test:integration": "node --test tests/booking.integration.test.cjs",

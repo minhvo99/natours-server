@@ -7,6 +7,9 @@
          "includeFiles": "node_modules/swagger-ui-dist/**"
       }
    },
+   "git": {
+      "deploymentEnabled": false
+   },
    "env": {
       "NODE_ENV": "production"
    }

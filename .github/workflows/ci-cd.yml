@@ -1,0 +1,119 @@
+name: CI/CD
+
+on:
+   pull_request:
+      branches: [main]
+      types: [opened, synchronize, reopened, closed]
+
+permissions:
+   contents: read
+
+concurrency:
+   group: ci-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed' }}
+   cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+jobs:
+   ci:
+      name: CI - build, tests and pre-deploy
+      if: github.event.action != 'closed' || github.event.pull_request.merged == true
+      runs-on: ubuntu-latest
+      timeout-minutes: 15
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+           with:
+              ref: ${{ github.event.pull_request.merged == true && github.event.pull_request.merge_commit_sha || github.sha }}
+              persist-credentials: false
+         - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+           with:
+              node-version-file: .nvmrc
+              cache: npm
+         - run: npm ci
+         - name: Unit and HTTP regression tests with coverage
+           env:
+              JWT_SECRET_KEY: ci-access-token-secret
+              JWT_REFRESH_KEY: ci-refresh-token-secret
+           run: npm run test:coverage
+         - name: Build
+           run: npm run build
+         - name: Pre-deploy smoke check
+           run: npm run check:build
+         - name: Build and verify production artifact
+           if: github.event.action == 'closed' && github.event.pull_request.merged == true
+           env:
+              VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+              VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+              VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+           shell: bash
+           run: |
+              test -n "$VERCEL_TOKEN" || { echo 'Missing VERCEL_TOKEN secret'; exit 1; }
+              test -n "$VERCEL_ORG_ID" || { echo 'Missing VERCEL_ORG_ID variable'; exit 1; }
+              test -n "$VERCEL_PROJECT_ID" || { echo 'Missing VERCEL_PROJECT_ID variable'; exit 1; }
+              npm install --global vercel@68.6.0
+              vercel pull --yes --environment=production
+              vercel build --prod
+              cp -R node_modules/swagger-ui-dist/. .vercel/output/functions/index.func/node_modules/swagger-ui-dist/
+              node -e "const assert = require('node:assert/strict'); const fs = require('node:fs'); const root = '.vercel/output/functions/index.func/'; assert.equal(JSON.parse(fs.readFileSync(root + '.vc-config.json')).runtime, 'nodejs22.x');"
+              BUILD_ROOT=.vercel/output/functions/index.func npm run check:build
+              tar --dereference --exclude='.env' --exclude='.env.*' -czf vercel-production.tgz .vercel/output .vercel/project.json
+         - name: Publish verified production artifact
+           if: github.event.action == 'closed' && github.event.pull_request.merged == true
+           uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+           with:
+              name: vercel-production-${{ github.event.pull_request.merge_commit_sha }}
+              path: vercel-production.tgz
+              if-no-files-found: error
+              retention-days: 1
+
+   cd:
+      name: CD - deploy verified artifact
+      needs: ci
+      if: github.event.action == 'closed' && github.event.pull_request.merged == true
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      environment: production
+      concurrency:
+         group: vercel-production
+         cancel-in-progress: false
+      env:
+         VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+         VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+         VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+         PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+           with:
+              ref: ${{ github.event.pull_request.merge_commit_sha }}
+              persist-credentials: false
+         - name: Skip superseded merges
+           id: target
+           shell: bash
+           env:
+              MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+           run: |
+              latest=$(git ls-remote origin refs/heads/main | cut -f1)
+              if [ "$latest" = "$MERGE_SHA" ]; then
+                 echo 'current=true' >> "$GITHUB_OUTPUT"
+              else
+                 echo 'Skipped: main has a newer commit.' >> "$GITHUB_STEP_SUMMARY"
+              fi
+         - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+           if: steps.target.outputs.current == 'true'
+           with:
+              node-version-file: .nvmrc
+         - name: Download verified production artifact
+           if: steps.target.outputs.current == 'true'
+           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+           with:
+              name: vercel-production-${{ github.event.pull_request.merge_commit_sha }}
+         - name: Deploy verified artifacts
+           if: steps.target.outputs.current == 'true'
+           shell: bash
+           run: |
+              test -n "$VERCEL_TOKEN" || { echo 'Missing VERCEL_TOKEN secret'; exit 1; }
+              test -n "$PRODUCTION_URL" || { echo 'Missing PRODUCTION_URL variable'; exit 1; }
+              npm install --global vercel@68.6.0
+              tar -xzf vercel-production.tgz
+              vercel deploy --prebuilt --prod
+         - name: Verify production Swagger
+           if: steps.target.outputs.current == 'true'
+           run: node scripts/check-build.cjs "$PRODUCTION_URL"
