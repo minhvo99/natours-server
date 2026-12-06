@@ -1,0 +1,192 @@
+name: CD
+on:
+   push:
+      branches: [main]
+permissions:
+   contents: read
+concurrency:
+   group: cd-main
+   cancel-in-progress: false
+jobs:
+   context:
+      name: Check merged main commit
+      runs-on: ubuntu-latest
+      timeout-minutes: 5
+      outputs:
+         current: ${{ steps.commit.outputs.current }}
+      steps:
+         - id: commit
+           env:
+              GH_TOKEN: ${{ github.token }}
+              SOURCE_SHA: ${{ github.sha }}
+           run: |
+              latest=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+              merged=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SOURCE_SHA}/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | .merge_commit_sha] | join("\n")')
+              if [ "$latest" = "$SOURCE_SHA" ] && grep -Fxq "$SOURCE_SHA" <<< "$merged"; then
+                 echo 'current=true' >> "$GITHUB_OUTPUT"
+              else
+                 echo 'Skipped: superseded commit or no merged PR into main.' >> "$GITHUB_STEP_SUMMARY"
+              fi
+   release-please:
+      name: Release please
+      needs: context
+      if: needs.context.outputs.current == 'true'
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      permissions:
+         contents: write
+         issues: write
+         pull-requests: write
+         actions: write
+      outputs:
+         version: ${{ steps.version.outputs.version }}
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              ref: ${{ github.sha }}
+              persist-credentials: false
+         - id: release
+           uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7
+           with:
+              config-file: release-please-config.json
+              manifest-file: .release-please-manifest.json
+         - name: Resolve release version at this source commit
+           id: version
+           env:
+              GH_TOKEN: ${{ github.token }}
+              SOURCE_SHA: ${{ github.sha }}
+           shell: bash
+           run: |
+              version=$(jq -r .version package.json)
+              [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || { echo 'Invalid package version'; exit 1; }
+              releases=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')
+              if grep -Fxq "v${version}" <<< "$releases"; then
+                 tag_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/v${version}" --jq .sha)
+                 if [ "$tag_sha" = "$SOURCE_SHA" ]; then
+                    echo "version=$version" >> "$GITHUB_OUTPUT"
+                 fi
+              fi
+         - name: Run CI for bot-created release PRs
+           env:
+              GH_TOKEN: ${{ github.token }}
+           run: |
+              gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --label 'autorelease: pending' --json headRefName --jq '.[].headRefName' |
+              while IFS= read -r branch; do
+                 gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+              done
+   quality:
+      name: Quality gate
+      needs: context
+      if: needs.context.outputs.current == 'true'
+      uses: $/.github/workflows/reusable-node-ci.yml
+      with:
+         ref: ${{ github.sha }}
+   build-push:
+      name: Build, scan, sign and publish
+      needs: [quality, release-please]
+      permissions:
+         contents: read
+         packages: write
+         id-token: write
+         attestations: write
+         security-events: write
+      uses: $/.github/workflows/reusable-docker.yml
+      with:
+         ref: ${{ github.sha }}
+   verify-image:
+      name: Verify published image
+      needs: build-push
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      permissions:
+         contents: read
+         packages: read
+         attestations: read
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              ref: ${{ github.sha }}
+              persist-credentials: false
+         - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+         - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+           with:
+              registry: ghcr.io
+              username: ${{ github.actor }}
+              password: ${{ secrets.GITHUB_TOKEN }}
+         - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+         - name: Verify immutable image
+           env:
+              IMAGE: ${{ needs.build-push.outputs.image }}
+              GH_TOKEN: ${{ github.token }}
+           run: bash scripts/verify-image.sh "$IMAGE"
+   verify-reproducible:
+      name: Verify reproducible build
+      needs: build-push
+      runs-on: ubuntu-latest
+      timeout-minutes: 30
+      permissions:
+         contents: read
+         packages: read
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              ref: ${{ github.sha }}
+              persist-credentials: false
+         - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+         - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+           with:
+              registry: ghcr.io
+              username: ${{ github.actor }}
+              password: ${{ secrets.GITHUB_TOKEN }}
+         - name: Commit epoch
+           id: epoch
+           run: echo "value=$(git log -1 --pretty=%ct)" >> "$GITHUB_OUTPUT"
+         - name: Rebuild amd64 independently
+           id: rebuild
+           uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+           env:
+              SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.value }}
+           with:
+              context: .
+              platforms: linux/amd64
+              no-cache: true
+              provenance: false
+              sbom: false
+              labels: ${{ needs.build-push.outputs.labels }}
+              build-args: SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.value }}
+              outputs: type=image,oci-mediatypes=true,rewrite-timestamp=true
+         - name: Compare platform manifest digest
+           env:
+              IMAGE: ${{ needs.build-push.outputs.image }}
+              REBUILT: ${{ steps.rebuild.outputs.digest }}
+           run: |
+              published=$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r '.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest')
+              test "$published" = "$REBUILT" || { echo '::error::Independent amd64 rebuild differs from the published image'; exit 1; }
+   publish-tags:
+      name: Publish verified release tags
+      needs: [build-push, verify-image, verify-reproducible, release-please]
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      permissions:
+         contents: read
+         packages: write
+      steps:
+         - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+         - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+           with:
+              registry: ghcr.io
+              username: ${{ github.actor }}
+              password: ${{ secrets.GITHUB_TOKEN }}
+         - name: Promote the verified digest
+           env:
+              IMAGE: ${{ needs.build-push.outputs.image }}
+              NAME: ${{ needs.build-push.outputs.name }}
+              VERSION: ${{ needs.release-please.outputs.version }}
+           shell: bash
+           run: |
+              tags=(--tag "${NAME}:latest")
+              if [ -n "$VERSION" ]; then
+                 tags+=(--tag "${NAME}:v${VERSION}" --tag "${NAME}:${VERSION}")
+              fi
+              docker buildx imagetools create "${tags[@]}" "$IMAGE"
+              printf '## Published container image\n\n`%s`\n' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

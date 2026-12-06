@@ -44,7 +44,7 @@ export default [
       },
    },
    {
-      files: ['tests/**/*.cjs'],
+      files: ['**/*.cjs'],
       languageOptions: { globals: globals.node },
       rules: { '@typescript-eslint/no-require-imports': 'off' },
    },

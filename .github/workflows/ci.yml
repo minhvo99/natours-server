@@ -1,0 +1,116 @@
+name: CI
+on:
+   workflow_dispatch:
+   pull_request:
+      branches: [main]
+      types: [opened, synchronize, reopened, edited]
+   push:
+      branches-ignore: [main]
+permissions:
+   contents: read
+concurrency:
+   group: ci-${{ github.event.pull_request.number || github.ref }}
+   cancel-in-progress: true
+jobs:
+   quality:
+      name: Quality gate
+      uses: $/.github/workflows/reusable-node-ci.yml
+   pr-title:
+      name: Lint PR title
+      if: github.event_name == 'pull_request'
+      runs-on: ubuntu-latest
+      timeout-minutes: 5
+      steps:
+         - env:
+              PR_TITLE: ${{ github.event.pull_request.title }}
+           shell: bash
+           run: |
+              pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+'
+              if [[ ! "$PR_TITLE" =~ $pattern ]]; then
+                 echo '::error::Use a Conventional Commit PR title, such as feat: add a tour'
+                 exit 1
+              fi
+   codeql:
+      name: CodeQL
+      runs-on: ubuntu-latest
+      timeout-minutes: 15
+      permissions:
+         contents: read
+         security-events: write
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              persist-credentials: false
+         - uses: github/codeql-action/init@bf58c2ac1f8060aa73f1225f461c80391348076a
+           with:
+              languages: javascript-typescript
+              build-mode: none
+         - uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076a
+   dependency-review:
+      name: Dependency review
+      if: github.event_name == 'pull_request'
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              persist-credentials: false
+         - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
+           with:
+              fail-on-severity: high
+   workflow-security:
+      name: Zizmor
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      permissions:
+         contents: read
+         actions: read
+         security-events: write
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              persist-credentials: false
+         - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1
+           with:
+              strict-collection: true
+   filesystem-scan:
+      name: Trivy filesystem scan
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              persist-credentials: false
+         - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+           env:
+              TRIVY_INCLUDE_DEV_DEPS: 'true'
+           with:
+              version: v0.69.3
+              scan-type: fs
+              scan-ref: .
+              scanners: vuln
+              skip-dirs: node_modules,dist,coverage,.git
+              severity: HIGH,CRITICAL
+              ignore-unfixed: true
+              exit-code: '1'
+   container-smoke:
+      name: Container smoke
+      needs: quality
+      runs-on: ubuntu-latest
+      timeout-minutes: 20
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              persist-credentials: false
+         - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+         - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+           with:
+              context: .
+              platforms: linux/amd64
+              load: true
+              push: false
+              provenance: false
+              tags: natours:ci
+              cache-from: type=gha,scope=ci-docker
+              cache-to: type=gha,mode=max,scope=ci-docker
+         - run: bash scripts/smoke-image.sh natours:ci linux/amd64
