@@ -48,6 +48,7 @@ for platform in "$@"; do
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 async function check() {
+   assert.match(process.versions.node, /^22\./, 'Production image must use Node.js 22');
    assert.notEqual(process.getuid(), 0, 'Container must run as nonroot');
    for (const path of ['.env', '/usr/local/lib/node_modules/npm', 'node_modules/typescript', 'node_modules/ts-node']) {
       assert.ok(!fs.existsSync(path), `${path} must be absent from the runtime image`);
