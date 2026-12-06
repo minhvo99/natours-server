@@ -162,6 +162,7 @@ Feature services extend `BaseRepository`; `AuthService` inherits it through `Use
 | `npm run test:services`    | Run service/repository tests with coverage                  |
 | `npm run test:coverage`    | Run all Vitest tests with service/repository coverage       |
 | `npm run test:integration` | Run booking integration tests against a MongoDB replica set |
+| `npm run check:build`      | Smoke-test the compiled app and Swagger without a database  |
 | `npm run build`            | Compile TypeScript and resolve aliases                      |
 | `npm run lint`             | Run ESLint                                                  |
 
@@ -174,6 +175,37 @@ TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' npm run test:integr
 ```
 
 Without `TEST_MONGODB_URI`, the suite is skipped. With it, the suite creates a unique `natours_booking_test_*` database and drops that database afterward. The test user needs permission to create and drop a test database. Cases cover booking ownership, server pricing, payment permissions, concurrent last-seat reservations, rollback and seat release.
+
+## CI/CD
+
+GitHub Actions runs `.github/workflows/ci-cd.yml` with two jobs, `ci` and `cd` (`cd` requires `ci` to succeed):
+
+1. **CI:** On PRs targeting `main`, install with `npm ci`, run Vitest with coverage, build TypeScript and smoke-test the compiled Swagger UI, JSON spec and browser assets. These checks use mocked database access and do not require production secrets.
+2. **Pre-deploy (CI job):** When a PR is merged into `main`, repeat CI on its merge commit, pull Vercel production settings and build production artifacts with Vercel CLI. Include Swagger distribution files in the prebuilt function, verify its Node 22 runtime and smoke-test the bundled HTTP app before deployment. Archive the verified output and project metadata as a one-day GitHub artifact; exclude the pulled environment file.
+3. **CD job:** Only after CI succeeds, download its artifact and deploy it without rebuilding and verify production Swagger status codes, content types and non-empty responses. Closed PRs without a merge do not deploy, and direct pushes to `main` do not trigger this workflow.
+
+Production jobs run one at a time. A merged commit is skipped if `main` has already advanced before its deployment job starts. Vercel's automatic Git deployments are disabled in `vercel.json`, so they cannot deploy independently of CI. This workflow does not create preview deployments.
+
+Configure these repository settings under **Settings → Secrets and variables → Actions**:
+
+| Kind     | Name                | Value                                                                       |
+| -------- | ------------------- | --------------------------------------------------------------------------- |
+| Secret   | `VERCEL_TOKEN`      | Vercel deployment token authorized for the project/team                     |
+| Variable | `VERCEL_ORG_ID`     | Vercel team ID                                                              |
+| Variable | `VERCEL_PROJECT_ID` | Vercel project ID                                                           |
+| Variable | `PRODUCTION_URL`    | Public production origin, such as `https://natours-server-brown.vercel.app` |
+
+Application secrets remain in Vercel's **Production** environment. The deploy job uses the GitHub `production` environment; its approval rules, if configured, also apply. No credentials are needed by the PR CI job. To prevent merging a failing PR, require the CI check through GitHub branch protection.
+
+You can run the smoke check locally after building:
+
+```sh
+npm run build
+npm run check:build
+node scripts/check-build.cjs https://natours-server-brown.vercel.app
+```
+
+The local check starts a temporary HTTP server without connecting to MongoDB. The URL form reads the existing server and never creates, updates or deletes data.
 
 ## Build and production startup
 
