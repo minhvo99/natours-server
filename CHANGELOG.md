@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.2](https://github.com/minhvo99/natours-server/compare/v1.0.1...v1.0.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* complete Mongoose 9 migration and secure profile updates ([4dfb8ad](https://github.com/minhvo99/natours-server/commit/4dfb8ad389ccf459dd8dbf454057f0d51a52dba1))
+* upgrade bcryptjs using bundled types ([bef54cd](https://github.com/minhvo99/natours-server/commit/bef54cd63b3da77280e6c1e94a2d88c61166f63d))
+
 ## [1.0.1](https://github.com/minhvo99/natours-server/compare/v1.0.0...v1.0.1) (2026-12-06)
 
 
