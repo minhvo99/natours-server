@@ -1,12 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
 import type ReviewService from '../services/Review/Review.service';
 import { catchAsync } from '../utils/catchAsync';
+import type { IUser } from '../constans/User';
 
 export default class ReviewController {
    constructor(
       private readonly service: Pick<
          ReviewService,
-         'getReviews' | 'prepareCreate' | 'getOne' | 'createOne' | 'updateOne' | 'deleteOne'
+         | 'getReviews'
+         | 'prepareCreate'
+         | 'getOne'
+         | 'createOne'
+         | 'updateOwnedReview'
+         | 'deleteOwnedReview'
       >,
    ) {}
 
@@ -39,12 +45,19 @@ export default class ReviewController {
    });
 
    updateReview = catchAsync(async (req, res) => {
-      const review = await this.service.updateOne(req.params.id as string, req.body);
+      const review = await this.service.updateOwnedReview(
+         req.params.id as string,
+         req.body,
+         (req as Request & { user: IUser }).user.id,
+      );
       res.status(200).json({ message: 'Update Review successfully!', data: { tour: review } });
    });
 
    deleteReview = catchAsync(async (req, res) => {
-      await this.service.deleteOne(req.params.id as string);
+      await this.service.deleteOwnedReview(
+         req.params.id as string,
+         (req as Request & { user: IUser }).user.id,
+      );
       res.status(204).json({
          messgage: `Delete a veview id: ${req.params.id} successfully!`,
          data: null,

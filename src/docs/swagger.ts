@@ -379,10 +379,10 @@ const bookingReviewSchemas = {
    ReviewUpdate: {
       type: 'object',
       minProperties: 1,
+      additionalProperties: false,
       properties: {
-         ...reviewInputProperties,
-         user: objectId,
-         createdAt: { type: 'string', format: 'date-time' },
+         review: reviewInputProperties.review,
+         rating: reviewInputProperties.rating,
       },
    },
 };

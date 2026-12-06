@@ -264,8 +264,9 @@ export default class ReviewRoute {
        *       - Reviews
        *     summary: Update a review
        *     description: >-
-       *       guest only. Ownership is currently not checked. Model fields can be updated; the body must
-       *       contain at least one field. The response places the review in data.tour.
+       *       guest authors only. Only review and rating can be updated; at least one field is required.
+       *       Returns 404 for missing reviews or reviews belonging to another user.
+       *       The response places the review in data.tour.
        *     security:
        *       - bearerAuth: []
        *     requestBody:
@@ -301,7 +302,7 @@ export default class ReviewRoute {
        *     tags:
        *       - Reviews
        *     summary: Delete a review
-       *     description: guest only. Ownership is currently not checked.
+       *     description: guest authors only. Returns 404 for missing reviews or reviews belonging to another user.
        *     security:
        *       - bearerAuth: []
        *     responses:
@@ -364,8 +365,9 @@ export default class ReviewRoute {
        *       - Reviews
        *     summary: Update a review
        *     description: >-
-       *       guest only. Ownership is currently not checked. Model fields can be updated; the body must
-       *       contain at least one field. The response places the review in data.tour.
+       *       guest authors only. Only review and rating can be updated; at least one field is required.
+       *       Returns 404 for missing reviews or reviews belonging to another user.
+       *       The response places the review in data.tour.
        *     security:
        *       - bearerAuth: []
        *     requestBody:
@@ -401,7 +403,7 @@ export default class ReviewRoute {
        *     tags:
        *       - Reviews
        *     summary: Delete a review
-       *     description: guest only. Ownership is currently not checked.
+       *     description: guest authors only. Returns 404 for missing reviews or reviews belonging to another user.
        *     security:
        *       - bearerAuth: []
        *     responses:

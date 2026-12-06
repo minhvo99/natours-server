@@ -8,8 +8,8 @@ const setup = () => {
       getReviews: vi.fn(),
       getOne: vi.fn(),
       createOne: vi.fn(),
-      updateOne: vi.fn(),
-      deleteOne: vi.fn(),
+      updateOwnedReview: vi.fn(),
+      deleteOwnedReview: vi.fn(),
    };
    const controller = new ReviewController(service);
    const req = {
@@ -57,8 +57,8 @@ describe('ReviewController', () => {
       ['getAllReviews', 'getReviews', 200, 'Get all review successfully!'],
       ['getReviewById', 'getOne', 200, 'Get review successfully!'],
       ['createReview', 'createOne', 201, 'Create a new Review successfully!'],
-      ['updateReview', 'updateOne', 200, 'Update Review successfully!'],
-      ['deleteReview', 'deleteOne', 204, undefined],
+      ['updateReview', 'updateOwnedReview', 200, 'Update Review successfully!'],
+      ['deleteReview', 'deleteOwnedReview', 204, undefined],
    ] as const)(
       'delegates detached %s and preserves its response',
       async (handler, method, status, message) => {
@@ -71,18 +71,20 @@ describe('ReviewController', () => {
                ? [req.query, 'nested-tour-id']
                : method === 'createOne'
                  ? [req.body]
-                 : method === 'updateOne'
-                   ? ['nested-tour-id', req.body]
-                   : ['nested-tour-id'];
+                 : method === 'updateOwnedReview'
+                   ? ['nested-tour-id', req.body, 'actor-id']
+                   : method === 'deleteOwnedReview'
+                     ? ['nested-tour-id', 'actor-id']
+                     : ['nested-tour-id'];
          expect(service[method]).toHaveBeenCalledExactlyOnceWith(...args);
          expect(res.status).toHaveBeenCalledWith(status);
          expect(res.json).toHaveBeenCalledWith(
-            method === 'deleteOne'
+            method === 'deleteOwnedReview'
                ? { messgage: 'Delete a veview id: nested-tour-id successfully!', data: null }
                : {
                     message,
                     ...(method === 'getReviews' ? { total: 1 } : {}),
-                    data: method === 'updateOne' ? { tour: result } : result,
+                    data: method === 'updateOwnedReview' ? { tour: result } : result,
                  },
          );
          expect(next).not.toHaveBeenCalled();
@@ -92,7 +94,7 @@ describe('ReviewController', () => {
    it('forwards service rejection without sending a response', async () => {
       const { service, controller, req, res, next } = setup();
       const error = new Error('review rejected');
-      service.updateOne.mockRejectedValue(error);
+      service.updateOwnedReview.mockRejectedValue(error);
       await invoke(controller.updateReview, req, res, next);
       expect(next).toHaveBeenCalledWith(error);
       expect(res.json).not.toHaveBeenCalled();

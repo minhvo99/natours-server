@@ -24,4 +24,26 @@ export default class ReviewService extends BaseRepository<IReview> {
    getReviews(query: Record<string, any>, tourId?: string) {
       return this.getAll(query, tourId ? { tour: tourId } : {});
    }
+
+   async updateOwnedReview(id: string, data: Record<string, unknown>, userId: string) {
+      if (!userId) throw new AppError('Authentication required', 401);
+      const fields = Object.keys(data);
+      if (!fields.length || fields.some((field) => field !== 'review' && field !== 'rating')) {
+         throw new AppError('Only review and rating can be updated', 400);
+      }
+      const review = await this.model.findOneAndUpdate(
+         { _id: id, user: userId },
+         { $set: { review: data.review, rating: data.rating } },
+         { returnDocument: 'after', runValidators: true },
+      );
+      if (!review) throw new AppError('No review found with that ID', 404);
+      return review;
+   }
+
+   async deleteOwnedReview(id: string, userId: string) {
+      if (!userId) throw new AppError('Authentication required', 401);
+      const review = await this.model.findOneAndDelete({ _id: id, user: userId });
+      if (!review) throw new AppError('No review found with that ID', 404);
+      return review;
+   }
 }
