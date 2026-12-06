@@ -2,9 +2,21 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Server } from 'node:http';
 import express from 'express';
 import Tour from '../src/model/Tour.model';
-import { uploadUserPhoto } from '../src/controllers/User.controller';
-import { errorHandler } from '../src/controllers/Error.controller';
+import UserController from '../src/controllers/User.controller';
+import UserService from '../src/services/User/User.service';
+import ErrorController from '../src/controllers/Error.controller';
+import AuthService from '../src/services/Auth/Auth.service';
+import TourService from '../src/services/Tour/Tour.service';
+import BookingService from '../src/services/Booking/Booking.service';
+import ReviewService from '../src/services/Review/Review.service';
+import type { IUser } from '../src/constans/User';
+import type { IBooking } from '../src/constans/Booking';
+import AppError from '../src/utils/appError';
 import swaggerDocument from '../src/docs/swagger';
+import logger from '../src/logger/winston';
+
+const userController = new UserController(new UserService());
+const errorController = new ErrorController(logger);
 
 vi.mock('../src/configs/database.config', () => ({
    default: { connect: vi.fn().mockResolvedValue(undefined) },
@@ -103,14 +115,225 @@ test('login without a body keeps returning a client error', async () => {
 });
 
 test.each([
+   ['GET', '/user', 'admin', 'guest', 200],
+   ['GET', '/tour/monthly-plan/2026', 'guide', 'guest', 200],
+   ['PATCH', '/bookings/booking-id', 'admin', 'guest', 200],
+   ['POST', '/review', 'guest', 'admin', 201],
+] as const)(
+   'class route %s %s keeps authentication and role checks before controller dispatch',
+   async (method, path, allowed, denied, status) => {
+      const authorize = vi
+         .spyOn(AuthService.prototype, 'authorize')
+         .mockImplementation(async (role) => {
+            if (!role) throw new AppError('You are not logged in!', 401);
+            return { id: 'user-id', role } as IUser;
+         });
+      const users = vi.spyOn(UserService.prototype, 'getAllUsers').mockResolvedValue([]);
+      const monthly = vi.spyOn(TourService.prototype, 'getMonthlyPlan').mockResolvedValue([]);
+      const update = vi
+         .spyOn(BookingService.prototype, 'updateOne')
+         .mockResolvedValue({ paid: true } as IBooking);
+      const review = vi
+         .spyOn(ReviewService.prototype, 'createOne')
+         .mockResolvedValue({ rating: 5 } as Awaited<ReturnType<ReviewService['createOne']>>);
+      const services = [users, monthly, update, review];
+      const request = (role?: string) =>
+         fetch(`${base}/api/v1${path}`, {
+            method,
+            headers: {
+               'Content-Type': 'application/json',
+               ...(role ? { Authorization: `Bearer ${role}` } : {}),
+            },
+            ...(method === 'GET' ? {} : { body: JSON.stringify({ paid: true, rating: 5 }) }),
+         });
+      try {
+         expect((await request()).status).toBe(401);
+         expect((await request(denied)).status).toBe(403);
+         for (const service of services) expect(service).not.toHaveBeenCalled();
+         const response = await request(allowed);
+         expect(response.status).toBe(status);
+         await response.arrayBuffer();
+         if (path === '/user') expect(users).toHaveBeenCalledOnce();
+         else if (path.startsWith('/tour')) expect(monthly).toHaveBeenCalledWith('2026');
+         else if (path.startsWith('/bookings')) {
+            expect(update).toHaveBeenCalledWith('booking-id', { paid: true, rating: 5 });
+         } else {
+            expect(review).toHaveBeenCalledWith({
+               paid: true,
+               rating: 5,
+               user: 'user-id',
+               tour: undefined,
+            });
+         }
+      } finally {
+         authorize.mockRestore();
+         for (const service of services) service.mockRestore();
+      }
+   },
+);
+
+test('shared review router keeps nested tour parameters isolated between requests', async () => {
+   const authorize = vi
+      .spyOn(AuthService.prototype, 'authorize')
+      .mockResolvedValue({ id: 'user-id', role: 'guest' } as IUser);
+   const reviews = vi.spyOn(ReviewService.prototype, 'getReviews').mockResolvedValue([]);
+   try {
+      const headers = { Authorization: 'Bearer fixture' };
+      const nested = await fetch(`${base}/api/v1/tour/tour-id/reviews`, { headers });
+      expect(nested.status).toBe(200);
+      await nested.arrayBuffer();
+      expect(reviews).toHaveBeenLastCalledWith({}, 'tour-id');
+      const direct = await fetch(`${base}/api/v1/review`, { headers });
+      expect(direct.status).toBe(200);
+      await direct.arrayBuffer();
+      expect(reviews).toHaveBeenLastCalledWith({}, undefined);
+   } finally {
+      authorize.mockRestore();
+      reviews.mockRestore();
+   }
+});
+
+test('current-user route resolves me before the generic user ID route', async () => {
+   const authorize = vi
+      .spyOn(AuthService.prototype, 'authorize')
+      .mockResolvedValue({ id: 'user-id', role: 'guest' } as IUser);
+   const users = vi
+      .spyOn(UserService.prototype, 'getOne')
+      .mockResolvedValue({ id: 'user-id', name: 'Test user' } as IUser);
+   try {
+      const response = await fetch(`${base}/api/v1/user/me`, {
+         headers: { Authorization: 'Bearer fixture' },
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ data: { id: 'user-id' } });
+      expect(users).toHaveBeenCalledWith('user-id');
+   } finally {
+      authorize.mockRestore();
+      users.mockRestore();
+   }
+});
+
+test('production logs original database errors once without exposing diagnostics to clients', async () => {
+   const error = new Error('Database unavailable');
+   error.stack = 'Error: Database unavailable\n    at databaseDriver (database.ts:12:3)';
+   const read = vi.spyOn(Tour.collection, 'findOne').mockRejectedValueOnce(error);
+   try {
+      const response = await fetch(`${base}/api/v1/tour/507f1f77bcf86cd799439011`);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ status: 'Error', message: 'Something went wrong!' });
+      expect(logger.error).toHaveBeenCalledOnce();
+      const log = vi.mocked(logger.error).mock.calls[0][0];
+      expect(log).toContain('Database unavailable');
+      expect(log).toContain('databaseDriver');
+      expect(log).toContain('500');
+   } finally {
+      read.mockRestore();
+   }
+});
+
+test('production logs database errors before converting them to operational errors', async () => {
+   const response = await fetch(`${base}/api/v1/tour/invalid-id`);
+   expect(response.status).toBe(400);
+   expect(await response.json()).toMatchObject({
+      status: 'Fail',
+      message: 'Invalid _id: invalid-id.',
+   });
+   expect(logger.error).toHaveBeenCalledOnce();
+   expect(vi.mocked(logger.error).mock.calls[0][0]).toContain('CastError');
+   expect(vi.mocked(logger.error).mock.calls[0][0]).toContain('400');
+});
+
+test('production logs controller errors once', async () => {
+   const response = await fetch(`${base}/api/v1/log-in`, { method: 'POST' });
+   expect(response.status).toBe(400);
+   expect(logger.error).toHaveBeenCalledOnce();
+   expect(vi.mocked(logger.error).mock.calls[0][0]).toContain('POST');
+});
+
+test('production logs the original cause of wrapped authorization errors once', async () => {
+   const response = await fetch(`${base}/api/v1/bookings`, {
+      headers: { Authorization: 'Bearer invalid-token' },
+   });
+   expect(response.status).toBe(401);
+   expect(JSON.stringify(await response.json())).not.toContain('JsonWebTokenError');
+   expect(logger.error).toHaveBeenCalledOnce();
+   expect(vi.mocked(logger.error).mock.calls[0][0]).toContain('JsonWebTokenError');
+});
+
+test('production JSON error logs exclude raw bodies and passwords', async () => {
+   const response = await fetch(`${base}/api/v1/sign-up`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"password":"never-log-this-password",}',
+   });
+   expect(response.status).toBeGreaterThanOrEqual(400);
+   await response.arrayBuffer();
+   expect(logger.error).toHaveBeenCalledOnce();
+   const logs = vi.mocked(logger.error).mock.calls.flat().join('\n');
+   expect(logs).toMatch(/invalid json/i);
+   expect(logs).not.toContain('never-log-this-password');
+});
+
+test.each(['development', 'production'])(
+   'malformed JSON on reset-password does not log the URL token in %s',
+   async (environment) => {
+      vi.stubEnv('NODE_ENV', environment);
+      try {
+         const response = await fetch(`${base}/api/v1/reset-password/private-reset-token`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{"password":"never-log-this-password",}',
+         });
+         expect(response.status).toBeGreaterThanOrEqual(400);
+         await response.arrayBuffer();
+         expect(logger.error).toHaveBeenCalledOnce();
+         const logs = vi.mocked(logger.error).mock.calls.flat().join('\n');
+         expect(logs).toContain('PATCH /api/v1/reset-password/:token');
+         expect(logs).not.toContain('private-reset-token');
+         expect(logs).not.toContain('never-log-this-password');
+      } finally {
+         vi.stubEnv('NODE_ENV', 'production');
+      }
+   },
+);
+
+test('development JSON errors are readable and omit the raw request body', async () => {
+   vi.stubEnv('NODE_ENV', 'development');
+   try {
+      const response = await fetch(`${base}/api/v1/sign-up`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: '{"name":"Test user","password":"do-not-log-this-password",}',
+      });
+      expect(response.status).toBe(400);
+      const error = await response.json();
+      expect(error).toMatchObject({
+         status: 'Fail',
+         statusCode: 400,
+         error: { name: 'SyntaxError', type: 'entity.parse.failed' },
+      });
+      expect(error.message).toMatch(/invalid json/i);
+      expect(error.stack).toBeInstanceOf(Array);
+      expect(error.stack.length).toBeGreaterThan(0);
+      expect(JSON.stringify(error)).not.toContain('do-not-log-this-password');
+      const logs = vi.mocked(logger.error).mock.calls.flat().join('\n');
+      expect(logs).toContain('POST /api/v1/sign-up');
+      expect(logs).toContain('400');
+      expect(logs).not.toContain('do-not-log-this-password');
+   } finally {
+      vi.stubEnv('NODE_ENV', 'production');
+   }
+});
+
+test.each([
    ['image/png', 200],
    ['text/plain', 400],
 ])('photo uploads with type %s return %i', async (type, status) => {
    const app = express();
-   app.post('/photo', uploadUserPhoto, (req, res) => {
+   app.post('/photo', userController.uploadUserPhoto, (req, res) => {
       res.json({ content: req.file?.buffer.toString(), type: req.file?.mimetype });
    });
-   app.use(errorHandler);
+   app.use(errorController.handle);
    const uploadServer = await new Promise<Server>((resolve, reject) => {
       const listening = app.listen(0, '127.0.0.1', (error?: Error) =>
          error ? reject(error) : resolve(listening),

@@ -6,6 +6,8 @@
    },
    "scripts": {
       "test": "vitest run",
+      "test:services": "vitest run src/services src/repositories --coverage",
+      "test:coverage": "vitest run --coverage",
       "test:integration": "node --test tests/booking.integration.test.cjs",
       "dev": "nodemon --watch src --exec ts-node src/index.ts",
       "build": "npm run rm-dist && npx tsc && tsc-alias && echo 'Build complete'",
@@ -79,6 +81,7 @@
       "@types/swagger-jsdoc": "^6.0.4",
       "@types/validator": "^13.12.2",
       "@typescript-eslint/eslint-plugin": "^8.14.0",
+      "@vitest/coverage-v8": "^5.1.2",
       "eslint": "^8.57.1",
       "eslint-config-prettier": "^9.1.0",
       "eslint-plugin-prettier": "^5.2.1",
