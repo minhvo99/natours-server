@@ -54,7 +54,7 @@ test('updates validate input and return the updated document', async () => {
    expect(model.findByIdAndUpdate).toHaveBeenCalledWith(
       'item-id',
       { name: 'Updated' },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
    );
 });
 

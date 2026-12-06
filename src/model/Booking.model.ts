@@ -37,12 +37,11 @@ const bookingSchema = new mongoose.Schema<IBooking>({
 bookingSchema.index({ tour: 1, startDate: 1 });
 bookingSchema.index({ user: 1, createdAt: -1 });
 
-bookingSchema.pre(['find', 'findOne'], function (this: Query<unknown, unknown>, next) {
+bookingSchema.pre(['find', 'findOne'], function (this: Query<unknown, unknown>) {
    this.populate({ path: 'user', select: 'name email photo' }).populate({
       path: 'tour',
       select: 'name',
    });
-   next();
 });
 
 const Booking = mongoose.model<IBooking>('Booking', bookingSchema);

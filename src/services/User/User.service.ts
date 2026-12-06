@@ -25,7 +25,10 @@ export class UserService extends BaseRepository<IUser> {
          if (['email', 'name'].includes(field)) update[field] = data[field];
       }
       if (photo) update.photo = photo;
-      return this.model.findByIdAndUpdate(id, update, { new: true, runValidators: true });
+      return this.model.findByIdAndUpdate(id, update, {
+         returnDocument: 'after',
+         runValidators: true,
+      });
    }
 
    async deactivateAccount(id: string) {

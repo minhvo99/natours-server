@@ -37,12 +37,11 @@ const reviewSchemas = new Schema<IReview>(
 
 reviewSchemas.index({ tour: 1, user: 1 }, { unique: true });
 
-reviewSchemas.pre(/^find/, function (this: Query<unknown, unknown>, next) {
+reviewSchemas.pre(/^find/, function (this: Query<unknown, unknown>) {
    this.select('-__v');
-   next();
 });
 
-reviewSchemas.pre(/^find/, function (this: Query<unknown, unknown>, next) {
+reviewSchemas.pre(/^find/, function (this: Query<unknown, unknown>) {
    //  this.populate({
    //     path: 'tour',
    //     select: 'name',
@@ -54,7 +53,6 @@ reviewSchemas.pre(/^find/, function (this: Query<unknown, unknown>, next) {
       path: 'user',
       select: 'name photo',
    });
-   next();
 });
 
 reviewSchemas.statics.calcAverageRating = async function (tourId: Types.ObjectId) {
@@ -87,10 +85,9 @@ reviewSchemas.post('save', async function () {
    await (this.constructor as any).calcAverageRating(this.tour);
 });
 
-reviewSchemas.pre(/^findOneAnd/, async function (next) {
+reviewSchemas.pre(/^findOneAnd/, async function () {
    const doc = await Tour.findOne();
    this.set('result', doc);
-   next();
 });
 
 reviewSchemas.post(/^findOneAnd/, async function (doc) {

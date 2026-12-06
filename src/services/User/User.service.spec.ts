@@ -37,7 +37,7 @@ describe('UserService', () => {
       expect(model.findByIdAndUpdate).toHaveBeenCalledWith(
          '1',
          { name: 'next', email: 'e', photo: 'p.jpeg' },
-         { new: true, runValidators: true },
+         { returnDocument: 'after', runValidators: true },
       );
    });
    it('preserves empty-profile update behavior and a missing result', async () => {

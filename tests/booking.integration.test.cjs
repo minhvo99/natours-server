@@ -17,6 +17,7 @@ test(
       const Booking = require('../src/model/Booking.model').default;
       const Tour = require('../src/model/Tour.model').default;
       const User = require('../src/model/User.model').default;
+      const Review = require('../src/model/Review.model').default;
       const dbName = `natours_booking_test_${randomUUID().replaceAll('-', '')}`;
       await mongoose.connect(process.env.TEST_MONGODB_URI, {
          dbName,
@@ -39,7 +40,7 @@ test(
          hello.setName || hello.msg === 'isdbgrid',
          'TEST_MONGODB_URI must point to a replica set or sharded cluster',
       );
-      await Promise.all([Booking.init(), Tour.init(), User.init()]);
+      await Promise.all([Booking.init(), Tour.init(), User.init(), Review.init()]);
       const [guest, other, admin, leadGuide] = await User.create(
          ['guest', 'guest', 'admin', 'lead-guide'].map((role, i) => ({
             name: `Booking user ${i}`,
@@ -66,6 +67,42 @@ test(
             startLocation: { type: 'Point', coordinates: [106.7, 10.8] },
             ...overrides,
          });
+      await t.test(
+         'review save, update and delete hooks keep tour rating summaries current',
+         async () => {
+            const tour = await makeTour('Model hooks regression tour');
+            const review = await Review.create({
+               review: 'A migration regression review',
+               rating: 5,
+               tour: tour._id,
+               user: guest._id,
+            });
+            const readTour = () => Tour.findById(tour._id).populate('reviews');
+            let stored = await readTour();
+            assert.equal(stored.ratingsQuantity, 1);
+            assert.equal(stored.ratingsAverage, 5);
+            assert.equal(stored.reviews.length, 1);
+            const populated = await Review.findById(review._id);
+            assert.equal(populated.user.name, guest.name);
+            assert.equal(populated.__v, undefined);
+
+            const updated = await Review.findByIdAndUpdate(
+               review._id,
+               { rating: 3 },
+               { returnDocument: 'after', runValidators: true },
+            );
+            assert.equal(updated.rating, 3);
+            stored = await readTour();
+            assert.equal(stored.ratingsAverage, 3);
+            await Review.findByIdAndDelete(review._id);
+            stored = await readTour();
+            assert.equal(stored.ratingsQuantity, 0);
+            assert.equal(stored.ratingsAverage, 0);
+            assert.equal(stored.reviews.length, 0);
+            await stored.validate();
+         },
+      );
+
       // Exercise the actual app middleware without opening its configured production database.
       require('../src/configs/database.config').default.connect = async () => {};
       const app = require('../src/index').default;

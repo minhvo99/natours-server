@@ -56,7 +56,7 @@ describe('ReviewService', () => {
       expect(model.findByIdAndUpdate).toHaveBeenCalledWith(
          'id',
          { rating: 5 },
-         { new: true, runValidators: true },
+         { returnDocument: 'after', runValidators: true },
       );
       model.findByIdAndDelete.mockResolvedValue(review);
       expect(await service.deleteOne('id')).toEqual(review);
