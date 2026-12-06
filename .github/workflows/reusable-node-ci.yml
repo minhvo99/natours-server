@@ -38,9 +38,17 @@ jobs:
               JWT_SECRET_KEY: ci-access-token-secret
               JWT_REFRESH_KEY: ci-refresh-token-secret
            run: npm run test:coverage
+         - name: Report Vitest coverage
+           if: always() && !cancelled() && hashFiles('coverage/coverage-summary.json') != ''
+           uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2.13.2
+           with:
+              comment-on: none
+              file-coverage-mode: all
+              vite-config-path: vitest.config.mts
+              name: Node ${{ matrix.node }}
          - run: npm run build
          - run: npm run check:build
-         - name: Coverage report
+         - name: Upload coverage artifacts
            if: always() && hashFiles('coverage/coverage-summary.json') != ''
            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
            with:

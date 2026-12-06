@@ -236,6 +236,8 @@ flowchart LR
 
 PRs targeting `main` and pushes to other branches run CI. PR title edits rerun the title check; titles must use Conventional Commits such as `feat:`, `fix:`, `refactor:`, `test:` or `ci:`. Coverage reports are retained for seven days, and per-file thresholds remain 91%. ESLint errors block CI; existing warnings remain visible.
 
+[Vitest Coverage Report](https://github.com/marketplace/actions/vitest-coverage-report) displays coverage totals, per-file metrics and uncovered lines in each Node job summary, including failed test runs that produced coverage. After CI completes, `.github/workflows/coverage-report.yml` downloads the latest Node 22 artifact from that exact run/attempt and updates one PR comment. This separate workflow supports fork PRs and bot-created release PRs while test jobs keep read-only permissions. It checks out trusted default-branch code, reads the reports as data and never installs dependencies or executes PR code. The comment workflow becomes active once it is merged into the default branch; report display uses the thresholds defined there. Failed checks before test execution produce no coverage comment.
+
 CodeQL analyzes JavaScript/TypeScript. Dependency review rejects newly introduced high-severity vulnerabilities. Trivy scans the lockfile, including development dependencies, and blocks fixable HIGH/CRITICAL issues. Zizmor audits the workflows. PR container checks build and run an amd64 image without publishing it or using production secrets.
 
 ### Build and publish

@@ -7,7 +7,8 @@ export default defineConfig({
          provider: 'v8',
          include: ['src/services/**/*.ts', 'src/repositories/**/*.ts'],
          exclude: ['**/*.spec.ts', '**/*.test.ts'],
-         reporter: ['text', 'json-summary', 'html'],
+         reporter: ['text', 'json-summary', 'json', 'html'],
+         reportOnFailure: true,
          thresholds: {
             perFile: true,
             statements: 91,
