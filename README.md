@@ -187,7 +187,7 @@ The current build compiles TypeScript but does not copy Pug templates; copy `src
 
 Use `dist/server.js` for a standalone production HTTP listener. `dist/index.js` exports the app and intentionally does not listen when `NODE_ENV=production`; the existing `start`/`start:prod` scripts target that app entry point. Current npm build scripts use Unix-style shell commands.
 
-`vercel.json` sets the build command, `dist` output, production environment and a rewrite to the exported Express app. Configure the required environment variables in the hosting project and include email templates in the deployment artifact if email routes are used.
+`vercel.json` sets the build command, `dist` output and production environment. Vercel routes requests to the Express app automatically; do not rewrite every request to `/dist/index.js`, because that replaces the URL Express receives. Configure the required environment variables in the hosting project and include email templates in the deployment artifact if email routes are used.
 
 ### Images and logs
 
