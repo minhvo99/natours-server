@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/minhvo99/natours-server/compare/v1.0.2...v1.0.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* honor severity threshold in Trivy SARIF scans ([#30](https://github.com/minhvo99/natours-server/issues/30)) ([1245c30](https://github.com/minhvo99/natours-server/commit/1245c301f1fa7e626021bc5484216378d80160e1))
+
 ## [1.0.2](https://github.com/minhvo99/natours-server/compare/v1.0.1...v1.0.2) (2026-12-06)
 
 
