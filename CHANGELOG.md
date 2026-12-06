@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/minhvo99/natours-server/compare/v1.0.0...v1.0.1) (2026-12-06)
+
+
+### CI/CD
+
+* update CodeQL initialization action ([02805eb](https://github.com/minhvo99/natours-server/commit/02805eb19b76a7b2069b5a3d052c41ed4a8e5a80))
+
 ## 1.0.0 (2026-12-06)
 
 
