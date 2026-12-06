@@ -44,6 +44,25 @@ describe('UserService', () => {
       model.findByIdAndUpdate.mockResolvedValue(null);
       expect(await service.updateMyProfile('1', {})).toBeNull();
    });
+   it.each([
+      { name: { $ne: null } },
+      { email: { $regex: '.*' } },
+      { name: ['injected'] },
+      { email: null },
+      { name: 123 },
+      { email: false },
+   ])('rejects non-string profile fields before querying %o', async (body) => {
+      await expect(service.updateMyProfile('1', body)).rejects.toMatchObject({
+         statusCode: 400,
+      });
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+   });
+   it('rejects a non-string photo filename before querying', async () => {
+      await expect(
+         service.updateMyProfile('1', {}, { $ne: null } as unknown as string),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+   });
    it('deactivates without deleting', async () => {
       model.findByIdAndUpdate.mockResolvedValue({ active: true });
       await service.deactivateAccount('1');
