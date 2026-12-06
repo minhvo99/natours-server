@@ -11,7 +11,7 @@
       "test:integration": "node --test tests/booking.integration.test.cjs",
       "dev": "nodemon --watch src --exec ts-node src/index.ts",
       "build": "npm run rm-dist && npx tsc && tsc-alias && echo 'Build complete'",
-      "vercel-build": "npm run build",
+      "vercel-build": "npm run build && node scripts/copy-swagger-assets.cjs",
       "rm-dist": "rm -rf dist/*",
       "start": "node dist/index.js",
       "start:prod": "NODE_ENV=production npm run build && node dist/index.js",

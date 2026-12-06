@@ -11,3 +11,4 @@ public/tours/*
 .agents/
 .claude/
 coverage/
+public/api-docs/
