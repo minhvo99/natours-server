@@ -29,10 +29,11 @@ export class UserService extends BaseRepository<IUser> {
          }
          update[field] = value;
       }
-      if (photo !== undefined && typeof photo !== 'string') {
+      if (typeof photo === 'string') {
+         if (photo) update.photo = photo;
+      } else if (photo !== undefined) {
          throw new AppError('Photo filename must be a string.', 400);
       }
-      if (photo) update.photo = photo;
       return this.model.findByIdAndUpdate(id, update, {
          returnDocument: 'after',
          runValidators: true,

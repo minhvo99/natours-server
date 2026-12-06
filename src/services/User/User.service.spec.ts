@@ -63,6 +63,15 @@ describe('UserService', () => {
       ).rejects.toMatchObject({ statusCode: 400 });
       expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
    });
+   it('does not clear the stored photo for an empty filename', async () => {
+      model.findByIdAndUpdate.mockResolvedValue({ photo: 'existing.jpeg' });
+      expect(await service.updateMyProfile('1', {}, '')).toEqual({ photo: 'existing.jpeg' });
+      expect(model.findByIdAndUpdate).toHaveBeenCalledWith(
+         '1',
+         {},
+         { returnDocument: 'after', runValidators: true },
+      );
+   });
    it('deactivates without deleting', async () => {
       model.findByIdAndUpdate.mockResolvedValue({ active: true });
       await service.deactivateAccount('1');
