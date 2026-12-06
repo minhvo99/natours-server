@@ -37,12 +37,40 @@ describe('UserService', () => {
       expect(model.findByIdAndUpdate).toHaveBeenCalledWith(
          '1',
          { name: 'next', email: 'e', photo: 'p.jpeg' },
-         { new: true, runValidators: true },
+         { returnDocument: 'after', runValidators: true },
       );
    });
    it('preserves empty-profile update behavior and a missing result', async () => {
       model.findByIdAndUpdate.mockResolvedValue(null);
       expect(await service.updateMyProfile('1', {})).toBeNull();
+   });
+   it.each([
+      { name: { $ne: null } },
+      { email: { $regex: '.*' } },
+      { name: ['injected'] },
+      { email: null },
+      { name: 123 },
+      { email: false },
+   ])('rejects non-string profile fields before querying %o', async (body) => {
+      await expect(service.updateMyProfile('1', body)).rejects.toMatchObject({
+         statusCode: 400,
+      });
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+   });
+   it('rejects a non-string photo filename before querying', async () => {
+      await expect(
+         service.updateMyProfile('1', {}, { $ne: null } as unknown as string),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+   });
+   it('does not clear the stored photo for an empty filename', async () => {
+      model.findByIdAndUpdate.mockResolvedValue({ photo: 'existing.jpeg' });
+      expect(await service.updateMyProfile('1', {}, '')).toEqual({ photo: 'existing.jpeg' });
+      expect(model.findByIdAndUpdate).toHaveBeenCalledWith(
+         '1',
+         {},
+         { returnDocument: 'after', runValidators: true },
+      );
    });
    it('deactivates without deleting', async () => {
       model.findByIdAndUpdate.mockResolvedValue({ active: true });

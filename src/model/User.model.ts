@@ -57,29 +57,21 @@ const userSchema = new Schema<IUser>(
 
 // Hash the password before saving to the database
 
-userSchema.pre(/^find/, function (this: Query<any, any>, next) {
+userSchema.pre(/^find/, function (this: Query<any, any>) {
    this.select('-__v'); // Exclude the __v field from the results
-   next();
 });
 
-userSchema.pre('save', async function (next) {
-   if (!this.isModified('password')) return next();
+userSchema.pre('save', async function () {
+   if (!this.isModified('password')) return;
 
    this.password = await bcrypt.hash(this.password, 12);
    this.passWordConfirm = undefined;
-   next();
 });
 
-// userSchema.pre(/^find/, function (this: Query<any, any>, next) {
-//    this.find({ active: { $ne: false } });
-//    next();
-// });
-
-userSchema.pre('save', function (next) {
-   if (!this.isModified('password') || this.isNew) return next();
+userSchema.pre('save', function () {
+   if (!this.isModified('password') || this.isNew) return;
 
    this.passWordChangeAt = Date.now() - 1000;
-   next();
 });
 
 userSchema.methods.correctPassword = async function (

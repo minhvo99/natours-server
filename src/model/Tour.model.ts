@@ -49,10 +49,10 @@ const tourSchemas = new Schema<ITour>(
          default: 4.5,
          min: [0, 'Rating cannot be negative'],
          validate: {
-            validator: function (this: ITour, value: number) {
+            validator: function (value: number) {
                return (
                   Number.isFinite(value) &&
-                  (value >= 1 || (value === 0 && this.ratingsQuantity === 0))
+                  (value >= 1 || (value === 0 && this.get('ratingsQuantity') === 0))
                );
             },
             message: 'A zero average is only valid for a tour without reviews',
@@ -158,21 +158,19 @@ tourSchemas.virtual('reviews', {
 });
 
 // DOCUMENT MIDDLEWARE: runs before .save() and  .create()
-tourSchemas.pre('save', function (next) {
+tourSchemas.pre('save', function () {
    this.slug = slugify(this.name, { lower: true });
-   next();
 });
 
-tourSchemas.pre(/^find/, function (this: Query<unknown, unknown>, next) {
+tourSchemas.pre(/^find/, function (this: Query<unknown, unknown>) {
    this.populate({
       path: 'guides',
       select: 'name photo',
    });
-   next();
 });
 
 // Public reads hide secret tours; the staff update controller needs their stored fields and version.
-tourSchemas.pre(['find', 'findOne'], function (this: Query<unknown, unknown>, next) {
+tourSchemas.pre(['find', 'findOne'], function (this: Query<unknown, unknown>) {
    const options = this.getOptions();
    const includeSecretTours = options.includeSecretTours;
    delete options.includeSecretTours;
@@ -180,7 +178,6 @@ tourSchemas.pre(['find', 'findOne'], function (this: Query<unknown, unknown>, ne
       this.find({ secretTour: { $ne: true } });
       this.select('-__v');
    }
-   next();
 });
 
 const Tour = mongoose.model<ITour>('Tour', tourSchemas);

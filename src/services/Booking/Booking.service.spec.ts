@@ -180,7 +180,7 @@ describe('BookingService', () => {
       expect(model.findByIdAndUpdate).toHaveBeenCalledWith(
          id,
          { paid: false },
-         { new: true, runValidators: true },
+         { returnDocument: 'after', runValidators: true },
       );
       model.findByIdAndUpdate.mockResolvedValue(null);
       await expect(service.updateOne(id, { paid: true })).rejects.toMatchObject({

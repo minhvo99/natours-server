@@ -1,4 +1,4 @@
-import type { Document, Model, RootFilterQuery } from 'mongoose';
+import type { Document, Model, QueryFilter } from 'mongoose';
 import APIFeature from '../utils/apiFeature';
 import AppError from '../utils/appError';
 
@@ -8,7 +8,7 @@ export class BaseRepository<T extends Document> {
       protected readonly resourceName: string,
    ) {}
 
-   async createOne(data: Record<string, unknown>): Promise<T> {
+   async createOne(data: Partial<T>): Promise<T> {
       return this.model.create(data);
    }
 
@@ -27,7 +27,7 @@ export class BaseRepository<T extends Document> {
          throw new AppError(`${this.resourceName} to update can not be empty!`, 400);
       }
       const document = await this.model.findByIdAndUpdate(id, data, {
-         new: true,
+         returnDocument: 'after',
          runValidators: true,
       });
       if (!document) throw new AppError(`${this.resourceName} not found`, 404);
@@ -40,10 +40,7 @@ export class BaseRepository<T extends Document> {
       return document;
    }
 
-   async getAll(
-      query: Record<string, unknown> = {},
-      filter: RootFilterQuery<T> = {},
-   ): Promise<T[]> {
+   async getAll(query: Record<string, unknown> = {}, filter: QueryFilter<T> = {}): Promise<T[]> {
       const feature = new APIFeature(this.model.find(filter), query)
          .filter()
          .sort()
