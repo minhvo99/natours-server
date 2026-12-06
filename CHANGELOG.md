@@ -1,0 +1,21 @@
+# Changelog
+
+## 1.0.0 (2026-12-06)
+
+
+### Features
+
+* docs api ([5db3814](https://github.com/minhvo99/natours-server/commit/5db3814d0c4e7570b6c0370017889c6f1935f6fe))
+
+
+### Bug Fixes
+
+* constrain Vercel runtime to Node.js 22 ([#8](https://github.com/minhvo99/natours-server/issues/8)) ([5fb388f](https://github.com/minhvo99/natours-server/commit/5fb388fe66f26243f29fa0cbf820d630e6830753))
+* restore Vercel routing and Swagger assets ([#9](https://github.com/minhvo99/natours-server/issues/9)) ([22a95f1](https://github.com/minhvo99/natours-server/commit/22a95f156fd5d4a1902dc460bf010336bd7a0c4b))
+* winston logger ([1f484b1](https://github.com/minhvo99/natours-server/commit/1f484b16ddfa19f52de905c2580251aa8ca0747a))
+
+
+### CI/CD
+
+* migrate to verified Docker and GHCR publishing ([#11](https://github.com/minhvo99/natours-server/issues/11)) ([681c865](https://github.com/minhvo99/natours-server/commit/681c865fceba3f120b9bee52620681a1d10b64d9))
+* separate build verification and Vercel production deployment ([#10](https://github.com/minhvo99/natours-server/issues/10)) ([2cd2d77](https://github.com/minhvo99/natours-server/commit/2cd2d7764797116f4f9c2e1ee39209b25abbddcf))
