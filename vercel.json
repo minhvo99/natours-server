@@ -1,7 +1,12 @@
 {
    "version": 2,
-   "buildCommand": "npm run vercel-build",
+   "buildCommand": "npm run build",
    "outputDirectory": "dist",
+   "functions": {
+      "dist/index.js": {
+         "includeFiles": ["node_modules/swagger-ui-dist/**"]
+      }
+   },
    "env": {
       "NODE_ENV": "production"
    }
