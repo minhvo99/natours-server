@@ -100,7 +100,7 @@ jobs:
               output: trivy-image-amd64.sarif
          - name: Upload image scan (amd64)
            if: always() && hashFiles('trivy-image-amd64.sarif') != ''
-           uses: github/codeql-action/upload-sarif@bf58c2ac1f8060aa73f1225f461c80391348076a
+           uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
            with:
               sarif_file: trivy-image-amd64.sarif
               category: trivy-image-amd64
@@ -120,7 +120,7 @@ jobs:
               output: trivy-image-arm64.sarif
          - name: Upload image scan (arm64)
            if: always() && hashFiles('trivy-image-arm64.sarif') != ''
-           uses: github/codeql-action/upload-sarif@bf58c2ac1f8060aa73f1225f461c80391348076a
+           uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
            with:
               sarif_file: trivy-image-arm64.sarif
               category: trivy-image-arm64
