@@ -17,6 +17,8 @@ config();
 
 // Initialize Express
 const app = express();
+const isVercel = process.env.VERCEL === '1';
+app.set('trust proxy', isVercel ? 1 : false);
 const { router: appRouter, errorHandler } = createDependencies();
 app.set('query parser', 'extended');
 
@@ -38,6 +40,8 @@ const limiter = rateLimit({
    windowMs: 60 * 60 * 1000, // 1 hour
    standardHeaders: 'draft-7',
    legacyHeaders: false,
+   // Vercel overwrites X-Forwarded-For; Forwarded is not a trusted IP source.
+   validate: { forwardedHeader: !isVercel },
    message: 'Too many request from this IP, please try again in an hour!',
 });
 app.use('/api', limiter);

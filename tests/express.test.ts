@@ -35,6 +35,7 @@ const find = vi
 
 beforeAll(async () => {
    vi.stubEnv('NODE_ENV', 'production');
+   vi.stubEnv('VERCEL', undefined);
    const { default: app } = await import('../src/index');
    server = await new Promise<Server>((resolve, reject) => {
       const listening = app.listen(0, '127.0.0.1', (error?: Error) =>
@@ -47,6 +48,22 @@ beforeAll(async () => {
 });
 
 beforeEach(() => vi.clearAllMocks());
+
+test('direct hosting does not trust forged proxy headers', async () => {
+   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+   const { default: app } = await import('../src/index');
+   expect(app.get('trust proxy')).toBe(false);
+   const remaining: number[] = [];
+   for (const ip of ['203.0.113.101', '203.0.113.102']) {
+      const response = await fetch(`${base}/api/v1/not-found`, {
+         headers: { 'X-Forwarded-For': ip, Forwarded: `for=${ip}` },
+      });
+      await response.arrayBuffer();
+      remaining.push(Number(response.headers.get('ratelimit')?.match(/remaining=(\d+)/)?.[1]));
+   }
+   expect(remaining[1]).toBe(remaining[0] - 1);
+   errors.mockRestore();
+});
 
 afterAll(async () => {
    if (server?.listening) {

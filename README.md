@@ -293,4 +293,6 @@ Tour responses expose `/img/tours/<filename>` paths. Stored filenames must corre
 
 Tour uploads require a writable, persistent filesystem. Serverless deployments need external image storage for durable uploads. Profile photo processing writes to `publics/imgs`, which must exist and be writable.
 
+When `VERCEL=1`, Express trusts one proxy hop and rate limiting uses Vercel's `X-Forwarded-For` header. `Forwarded` is intentionally ignored; only its diagnostic check is disabled on Vercel. The default IPv6 subnet handling and other rate-limit validations remain enabled. Direct local/Docker hosting does not trust proxy headers; do not set `VERCEL=1` for a directly exposed container. See [Vercel's request-header guarantees](https://vercel.com/docs/headers/request-headers#x-forwarded-for).
+
 Winston logs to the console and locally to `logs/error.log`; when `VERCEL=1`, file logging is disabled. Development responses include readable messages and a stack-frame array without raw request bodies. Reset-password URL tokens are redacted in the centralized error log. HTTP request logging uses Morgan in development.
