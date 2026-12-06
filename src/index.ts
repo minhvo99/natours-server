@@ -1,10 +1,9 @@
 import cors from 'cors';
 import morgan from 'morgan';
-import appRouter from './routes/index';
+import { createDependencies } from './container';
 import db from './configs/database.config';
 import express, { Request, Response, NextFunction } from 'express';
 import AppError from './utils/appError';
-import { errorHandler } from './controllers/Error.controller';
 import logger from './logger/winston';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
@@ -18,6 +17,7 @@ config();
 
 // Initialize Express
 const app = express();
+const { router: appRouter, errorHandler } = createDependencies();
 app.set('query parser', 'extended');
 
 // Security headers

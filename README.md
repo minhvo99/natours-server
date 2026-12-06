@@ -11,6 +11,26 @@ Node.js v22.19.0 (the version in `.nvmrc`). Run `nvm use` before installing depe
 Unit tests use Vitest: `npm test`.
 Booking integration tests: `TEST_MONGODB_URI=<test-replica-set-uri> npm run test:integration`.
 
+## Application layers
+
+- `src/repositories/Base.repository.ts`: shared database CRUD and list queries; no HTTP objects.
+- `src/services/<Feature>/<Feature>.service.ts`: feature logic in classes extending the base
+  repository. AuthService inherits it through UserService. Controllers pass plain inputs to services
+  and format the HTTP responses.
+- `src/model/`: Mongoose collection schemas, validation and persistence hooks.
+- `src/utils/`: shared helpers such as API filtering and async error forwarding.
+
+Controllers and routes are classes with required constructor dependencies. `src/container.ts` is
+the composition root: it creates services, injects them into controllers, then injects controllers
+into routes. `src/index.ts` mounts the resulting router and error middleware. No controller or
+route creates a service or uses a service singleton. Arrow handlers preserve `this` when Express
+calls them; the error controller also receives its Winston logger through its constructor.
+
+Each service has a colocated Vitest `.service.spec.ts`. Run `npm run test:services` for unit
+coverage or `npm run test:coverage` to include HTTP regression tests. Coverage must reach **91% per
+file** for statements, branches, functions and lines in every service and the base repository.
+Reports are written to `coverage/`; tests are excluded from the production TypeScript build.
+
 ## ENV EXAMPLE
 
 ```

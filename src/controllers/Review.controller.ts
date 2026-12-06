@@ -1,40 +1,53 @@
-import express, { Request, Response, NextFunction } from 'express';
-import Review from '../model/Review.model';
-import logger from '../logger/winston';
-import { deleteOne, updateOne, createOne, getOne } from './HandleFactory';
-import APIFeature from '../utils/apiFeature';
+import { Request, Response, NextFunction } from 'express';
+import type ReviewService from '../services/Review/Review.service';
+import { catchAsync } from '../utils/catchAsync';
 
-export const getAllReviews = async (req: Request, res: Response, next: NextFunction) => {
-   try {
-      let filter = {};
-      if (req.params.id) filter = { tour: req.params.id };
-      const feature = new APIFeature(Review.find(filter), req.query)
-         .filter()
-         .sort()
-         .limitFields()
-         .paginate();
-      const review = await feature.query;
+export default class ReviewController {
+   constructor(
+      private readonly service: Pick<
+         ReviewService,
+         'getReviews' | 'prepareCreate' | 'getOne' | 'createOne' | 'updateOne' | 'deleteOne'
+      >,
+   ) {}
+
+   getAllReviews = catchAsync(async (req, res) => {
+      const review = await this.service.getReviews(req.query, req.params.id as string | undefined);
       res.status(200).json({
          message: 'Get all review successfully!',
          total: review.length,
          data: review,
       });
-   } catch (error) {
-      logger.error(`Fail to get all review: ${error}`);
-      next(error);
-   }
-};
+   });
 
-export const setUserandIdUser = (req: Request, res: Response, next: NextFunction) => {
-   if (!req.body.tour) req.body.tour = req.params.id;
-   req.body.user = (req as any).user.id;
-   next();
-};
+   setUserandIdUser = (req: Request, res: Response, next: NextFunction) => {
+      req.body = this.service.prepareCreate(
+         req.body,
+         req.params.id as string,
+         (req as any).user.id,
+      );
+      next();
+   };
 
-export const getReviewById = getOne(Review, 'review', '');
+   getReviewById = catchAsync(async (req, res) => {
+      const review = await this.service.getOne(req.params.id as string);
+      res.status(200).json({ message: 'Get review successfully!', data: review });
+   });
 
-export const createReview = createOne(Review, 'Review');
+   createReview = catchAsync(async (req, res) => {
+      const review = await this.service.createOne(req.body);
+      res.status(201).json({ message: 'Create a new Review successfully!', data: review });
+   });
 
-export const updateReview = updateOne(Review, 'Review');
+   updateReview = catchAsync(async (req, res) => {
+      const review = await this.service.updateOne(req.params.id as string, req.body);
+      res.status(200).json({ message: 'Update Review successfully!', data: { tour: review } });
+   });
 
-export const deleteReview = deleteOne(Review, 'Delete a veview');
+   deleteReview = catchAsync(async (req, res) => {
+      await this.service.deleteOne(req.params.id as string);
+      res.status(204).json({
+         messgage: `Delete a veview id: ${req.params.id} successfully!`,
+         data: null,
+      });
+   });
+}

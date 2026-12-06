@@ -1,15 +1,13 @@
-import express from 'express';
-import tourRoute from './tour.route';
-import userRoute from './user.route';
-import authRoute from './auth.route';
-import reviewRoute from './review.route';
-import bookingRoute from './booking.route';
-const appRouter = express.Router();
+import { Router } from 'express';
 
-appRouter.use('', authRoute);
-appRouter.use('/tour', tourRoute);
-appRouter.use('/user', userRoute);
-appRouter.use('/review', reviewRoute);
-appRouter.use('/bookings', bookingRoute);
+export default class AppRoutes {
+   readonly router = Router();
 
-export default appRouter;
+   constructor(auth: Router, tours: Router, users: Router, reviews: Router, bookings: Router) {
+      this.router.use('', auth);
+      this.router.use('/tour', tours);
+      this.router.use('/user', users);
+      this.router.use('/review', reviews);
+      this.router.use('/bookings', bookings);
+   }
+}
