@@ -54,7 +54,7 @@ jobs:
               cp -R node_modules/swagger-ui-dist/. .vercel/output/functions/index.func/node_modules/swagger-ui-dist/
               node -e "const assert = require('node:assert/strict'); const fs = require('node:fs'); const root = '.vercel/output/functions/index.func/'; assert.equal(JSON.parse(fs.readFileSync(root + '.vc-config.json')).runtime, 'nodejs22.x');"
               BUILD_ROOT=.vercel/output/functions/index.func npm run check:build
-              tar --dereference -czf vercel-production.tgz .vercel/output .vercel/project.json
+              tar --dereference --exclude='.env' --exclude='.env.*' -czf vercel-production.tgz .vercel/output .vercel/project.json
          - name: Publish verified production artifact
            if: github.event.action == 'closed' && github.event.pull_request.merged == true
            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
