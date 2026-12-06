@@ -15,10 +15,14 @@ const logger = winston.createLogger({
    ),
    transports: [
       new winston.transports.Console(),
-      new winston.transports.File({
-         level: 'error',
-         filename: path.join(__dirname, '../../logs/error.log'),
-      }),
+      ...(process.env.VERCEL === '1'
+         ? []
+         : [
+              new winston.transports.File({
+                 level: 'error',
+                 filename: path.join(__dirname, '../../logs/error.log'),
+              }),
+           ]),
    ],
 });
 
