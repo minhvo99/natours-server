@@ -1,0 +1,35 @@
+name: Coverage report
+on:
+   workflow_run: # zizmor: ignore[dangerous-triggers] -- Trusted checkout only; reports are data, PR code is never executed.
+      workflows: [CI]
+      types: [completed]
+permissions:
+   contents: read
+jobs:
+   report:
+      if: contains(fromJSON('["pull_request", "workflow_dispatch"]'), github.event.workflow_run.event) && github.event.workflow_run.conclusion != 'cancelled'
+      runs-on: ubuntu-latest
+      timeout-minutes: 5
+      permissions:
+         contents: read
+         actions: read
+         pull-requests: write
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+           with:
+              persist-credentials: false
+         - name: Download Node 22 coverage
+           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+           with:
+              github-token: ${{ github.token }}
+              run-id: ${{ github.event.workflow_run.id }}
+              pattern: coverage-22-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+              path: coverage
+              merge-multiple: true
+         - name: Update PR coverage comment
+           if: hashFiles('coverage/coverage-summary.json') != ''
+           uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2.13.2
+           with:
+              name: Coverage
+              file-coverage-mode: all
+              vite-config-path: vitest.config.mts

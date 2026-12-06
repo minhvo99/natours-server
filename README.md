@@ -6,10 +6,10 @@ A REST API for tour discovery, accounts, reviews and departure bookings. Built w
 
 ### Requirements
 
--  Node.js **22.x, starting at 22.19.0**. `.nvmrc` pins the development version.
--  npm.
--  MongoDB Atlas with a database user and network access configured. Booking creation requires transactions: use a replica set or sharded cluster.
--  SMTP credentials for signup welcome emails and password reset emails. Google login also requires a Google OAuth client ID.
+- Node.js **22.x, starting at 22.19.0**. `.nvmrc` pins the development version.
+- npm.
+- MongoDB Atlas with a database user and network access configured. Booking creation requires transactions: use a replica set or sharded cluster.
+- SMTP credentials for signup welcome emails and password reset emails. Google login also requires a Google OAuth client ID.
 
 ### Install and run
 
@@ -71,9 +71,9 @@ Signup saves the account before sending its welcome email. An email failure can 
 
 Swagger is the endpoint reference for request bodies, responses and access rules. Documentation is written in English:
 
--  `src/docs/swagger.ts` contains the shared configuration and schemas.
--  `src/routes/*.route.ts` contain endpoint-level `@openapi` comments.
--  `swagger-jsdoc` reads TypeScript annotations in development and compiled JavaScript annotations after a build.
+- `src/docs/swagger.ts` contains the shared configuration and schemas.
+- `src/routes/*.route.ts` contain endpoint-level `@openapi` comments.
+- `swagger-jsdoc` reads TypeScript annotations in development and compiled JavaScript annotations after a build.
 
 Swagger uses `/api/v1` on the same server. Log in, copy `accessToken`, click **Authorize**, and paste the token without the `Bearer` prefix. **Try it out** sends real requests, including writes and deletes.
 
@@ -122,13 +122,13 @@ curl --get http://localhost:8080/api/v1/tour \
 
 ### Booking behavior
 
--  One booking reserves one seat. `startDate` must exactly match a future entry in the tour's `startDates`.
--  Customers send `tour` and `startDate`; their identity comes from the access token. Admin and lead-guide also provide `user` when booking for a customer.
--  The server takes `priceDiscount` when present, otherwise `price`. Clients cannot choose the price or initial payment state.
--  New bookings are unpaid and still reserve a seat. There is no automatic expiration or online payment integration.
--  Reservations use a MongoDB transaction and serialize writes on the tour. Full departures return 409.
--  Staff can update only a boolean `paid` field. To change the departure or owner, delete the booking and create another. Deleting releases the seat; it does not issue a refund.
--  Legacy bookings with missing/null `startDate` block new reservations for that tour with 409. Back up those records and assign verified departure dates directly in MongoDB before accepting new bookings. Historical prices, payment states and creation dates are not automatically migrated.
+- One booking reserves one seat. `startDate` must exactly match a future entry in the tour's `startDates`.
+- Customers send `tour` and `startDate`; their identity comes from the access token. Admin and lead-guide also provide `user` when booking for a customer.
+- The server takes `priceDiscount` when present, otherwise `price`. Clients cannot choose the price or initial payment state.
+- New bookings are unpaid and still reserve a seat. There is no automatic expiration or online payment integration.
+- Reservations use a MongoDB transaction and serialize writes on the tour. Full departures return 409.
+- Staff can update only a boolean `paid` field. To change the departure or owner, delete the booking and create another. Deleting releases the seat; it does not issue a refund.
+- Legacy bookings with missing/null `startDate` block new reservations for that tour with 409. Back up those records and assign verified departure dates directly in MongoDB before accepting new bookings. Historical prices, payment states and creation dates are not automatically migrated.
 
 ## Project structure
 
@@ -235,6 +235,8 @@ flowchart LR
 ### CI gates
 
 PRs targeting `main` and pushes to other branches run CI. PR title edits rerun the title check; titles must use Conventional Commits such as `feat:`, `fix:`, `refactor:`, `test:` or `ci:`. Coverage reports are retained for seven days, and per-file thresholds remain 91%. ESLint errors block CI; existing warnings remain visible.
+
+[Vitest Coverage Report](https://github.com/marketplace/actions/vitest-coverage-report) displays coverage totals, per-file metrics and uncovered lines in each Node job summary, including failed test runs that produced coverage. After CI completes, `.github/workflows/coverage-report.yml` downloads the latest Node 22 artifact from that exact run/attempt and updates one PR comment. This separate workflow supports fork PRs and bot-created release PRs while test jobs keep read-only permissions. It checks out trusted default-branch code, reads the reports as data and never installs dependencies or executes PR code. The comment workflow becomes active once it is merged into the default branch; report display uses the thresholds defined there. Failed checks before test execution produce no coverage comment.
 
 CodeQL analyzes JavaScript/TypeScript. Dependency review rejects newly introduced high-severity vulnerabilities. Trivy scans the lockfile, including development dependencies, and blocks fixable HIGH/CRITICAL issues. Zizmor audits the workflows. PR container checks build and run an amd64 image without publishing it or using production secrets.
 
