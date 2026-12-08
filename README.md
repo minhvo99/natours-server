@@ -258,7 +258,7 @@ Use the immutable `ghcr.io/minhvo99/natours-server@sha256:...` reference from th
 
 ### Release and repository configuration
 
-Publishing uses the workflow's `GITHUB_TOKEN`, scoped package/attestation permissions and GitHub OIDC. It does not require `VERCEL_TOKEN`, registry passwords or signing keys. Dependabot checks npm, Actions and the Docker base weekly. Third-party Actions are pinned by commit SHA.
+Publishing uses the workflow's `GITHUB_TOKEN`, scoped package/attestation permissions and GitHub OIDC. It does not require `VERCEL_TOKEN`, registry passwords or signing keys. Scheduled Dependabot version updates are disabled. Third-party Actions are pinned by commit SHA.
 
 Release-please manages version/changelog PRs and GitHub releases through `release-please-config.json` and `.release-please-manifest.json`. Repository Actions settings must allow Actions to create pull requests. Bot-created release PRs explicitly dispatch the CI-only workflow, because events created with `GITHUB_TOKEN` normally do not start another run. Only a subsequent human merge into `main` can start CD.
 
