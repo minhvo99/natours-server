@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.4](https://github.com/minhvo99/natours-server/compare/v1.0.3...v1.0.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* configure trusted proxy rate limiting on Vercel ([#37](https://github.com/minhvo99/natours-server/issues/37)) ([a2d6fc3](https://github.com/minhvo99/natours-server/commit/a2d6fc34f03f77054a2cb93500d85da0ef91d356))
+* restrict review mutations to their authenticated author ([#32](https://github.com/minhvo99/natours-server/issues/32)) ([64d7e28](https://github.com/minhvo99/natours-server/commit/64d7e28fb73dfbacd6f7912c0fb2098d12e7db22))
+
+
+### CI/CD
+
+* disable scheduled Dependabot version updates ([#38](https://github.com/minhvo99/natours-server/issues/38)) ([fc9b2e8](https://github.com/minhvo99/natours-server/commit/fc9b2e80506f42febb6ce8d28dcdd7136f85dd82))
+
 ## [1.0.3](https://github.com/minhvo99/natours-server/compare/v1.0.2...v1.0.3) (2026-12-06)
 
 
