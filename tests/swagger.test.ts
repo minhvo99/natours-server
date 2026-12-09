@@ -36,5 +36,5 @@ test('OpenAPI references resolve and every documented path parameter is declared
          for (const parameter of declared) expect(parameter.required).toBe(true);
       }
    }
-   expect(operations).toBe(37);
+   expect(operations).toBe(43);
 });
