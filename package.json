@@ -39,7 +39,7 @@
       "google-auth-library": "^11.3.4",
       "helmet": "^8.3.0",
       "html-to-text": "^9.0.5",
-      "joi": "^17.13.3",
+      "joi": "^18.3.2",
       "jsonwebtoken": "^9.0.2",
       "mongodb": "^7.9.1",
       "mongoose": "^9.13.1",
