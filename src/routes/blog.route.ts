@@ -45,7 +45,7 @@ export default class BlogRoute {
        *         description: Select fields using a comma-separated list.
        *         schema:
        *           type: string
-       *           example: title,summary,slug
+       *           example: title,slug
        *     responses:
        *       '200':
        *         description: Published blog post list.

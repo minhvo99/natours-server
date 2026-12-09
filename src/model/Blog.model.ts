@@ -16,11 +16,6 @@ const blogSchemas = new Schema<IBlog>(
          type: String,
          required: [true, 'A blog post must have content'],
       },
-      summary: {
-         type: String,
-         trim: true,
-         maxlength: [300, 'A blog summary must have less or equal than 300 characters'],
-      },
       author: {
          type: mongoose.Schema.ObjectId,
          ref: 'User',
@@ -39,7 +34,6 @@ const blogSchemas = new Schema<IBlog>(
    },
    {
       toJSON: { virtuals: true },
-      toObject: { virtuals: true },
    },
 );
 

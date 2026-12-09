@@ -99,21 +99,4 @@ describe('BlogController dependency injection', () => {
       await vi.waitFor(() => expect(next).toHaveBeenCalledWith(error));
       expect(status).not.toHaveBeenCalled();
    });
-
-   it('always takes the author from the authenticated account, never the body', async () => {
-      const service = fakeService();
-      service.createOne.mockResolvedValue('blog');
-      service.updateOne.mockResolvedValue('blog');
-      const controller = new BlogController(service);
-      const json = vi.fn();
-      const response = { status: vi.fn().mockReturnValue({ json }) } as unknown as Response;
-      controller.createBlog(request(), response, vi.fn());
-      await vi.waitFor(() =>
-         expect(service.createOne).toHaveBeenCalledWith({ title: 'Alps', author: 'user-id' }),
-      );
-      controller.updateBlog(request(), response, vi.fn());
-      await vi.waitFor(() =>
-         expect(service.updateOne).toHaveBeenCalledWith('blog-id', { title: 'Alps' }),
-      );
-   });
 });

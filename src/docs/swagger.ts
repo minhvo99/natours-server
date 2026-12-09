@@ -390,7 +390,6 @@ const bookingReviewSchemas = {
 const blogInputProperties = {
    title: { type: 'string', maxLength: 100 },
    content: { type: 'string' },
-   summary: { type: 'string', maxLength: 300 },
    status: { type: 'string', enum: ['draft', 'published'], default: 'draft' },
 };
 
