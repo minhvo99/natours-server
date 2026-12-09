@@ -387,6 +387,53 @@ const bookingReviewSchemas = {
    },
 };
 
+const blogInputProperties = {
+   title: { type: 'string', maxLength: 100 },
+   content: { type: 'string' },
+   summary: { type: 'string', maxLength: 300 },
+   status: { type: 'string', enum: ['draft', 'published'], default: 'draft' },
+};
+
+const blogSchemas = {
+   Blog: {
+      type: 'object',
+      properties: {
+         _id: objectId,
+         id: { type: 'string', description: 'Mongoose virtual ID.' },
+         ...blogInputProperties,
+         slug: { type: 'string', description: 'Generated from the title on creation.' },
+         author: {
+            description: 'ID on creation; populated with _id, name and photo on reads.',
+            nullable: true,
+            oneOf: [
+               objectId,
+               {
+                  type: 'object',
+                  properties: {
+                     _id: objectId,
+                     name: { type: 'string' },
+                     photo: { type: 'string' },
+                  },
+               },
+            ],
+         },
+         createdAt: { type: 'string', format: 'date-time' },
+      },
+   },
+   BlogInput: {
+      type: 'object',
+      required: ['title', 'content'],
+      additionalProperties: false,
+      properties: blogInputProperties,
+   },
+   BlogUpdateInput: {
+      type: 'object',
+      minProperties: 1,
+      additionalProperties: false,
+      properties: blogInputProperties,
+   },
+};
+
 const errorContent = {
    'application/json': { schema: { $ref: '#/components/schemas/Error' } },
 };
@@ -409,6 +456,7 @@ const swaggerDefinition = {
       { name: 'Tours', description: 'Tours, statistics and location search' },
       { name: 'Bookings', description: 'Reservations and payment confirmation' },
       { name: 'Reviews', description: 'Tour reviews' },
+      { name: 'Blogs', description: 'Staff-written travel articles' },
    ],
    security: [],
    components: {
@@ -432,6 +480,7 @@ const swaggerDefinition = {
          ...authUserSchemas,
          ...tourSchemas,
          ...bookingReviewSchemas,
+         ...blogSchemas,
       },
       responses: {
          BadRequest: { description: 'Invalid input data', content: errorContent },
